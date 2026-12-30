@@ -130,7 +130,8 @@ MiniPrintStatus::MiniPrintStatus(lv_obj_t *parent,
   refresh_speed_chip();
 
   // Progress: big number, percent sign, ETA and bar.
-  number_label = label(cont, "0", &powerui_font_number_88, fg);
+  // Empty until the first update_progress, which also places the percent sign beside it.
+  number_label = label(cont, "", &powerui_font_number_88, fg);
   lv_obj_align(number_label, LV_ALIGN_TOP_LEFT, 0, px(96));
 
   percent_label = label(cont, "%", &lv_font_montserrat_40, muted);
