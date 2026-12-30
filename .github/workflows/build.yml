@@ -32,7 +32,7 @@ jobs:
           https://github.com/ballaswag/k1-discovery/releases/download/1.0.0/mips-gcc720-glibc229.tar.gz \
           --output "$TOOLCHAIN_ARCHIVE"
         tar -xzf "$TOOLCHAIN_ARCHIVE" -C "$TOOLCHAIN_ROOT"
-        TOOLCHAIN_BIN="$(find "$TOOLCHAIN_ROOT" -type d -name bin -print -quit)"
+        TOOLCHAIN_BIN="$TOOLCHAIN_ROOT/mips-gcc720-glibc229/bin"
         test -n "$TOOLCHAIN_BIN"
         echo "$TOOLCHAIN_BIN" >> "$GITHUB_PATH"
         TOOLCHAIN_PREFIX="$(find -L "$TOOLCHAIN_BIN" -maxdepth 1 -type f -name '*gcc' -print -quit | sed 's/gcc$//')"
