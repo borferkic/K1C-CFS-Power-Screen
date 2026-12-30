@@ -42,7 +42,6 @@ class ExtruderPanel : public NotifyConsumer {
   lv_obj_t *time_label;
   lv_timer_t *clock_timer;
   SensorContainer extruder_temp;
-  Selector temp_selector;
   Selector length_selector;
   Selector speed_selector;
   lv_obj_t *rightside_btns_cont;
@@ -53,11 +52,28 @@ class ExtruderPanel : public NotifyConsumer {
   ButtonContainer manual_change_btn;
   ButtonContainer extrude_btn;
   ButtonContainer retract_btn;
+  lv_obj_t *material_btns[4];   // PLA, PETG, ABS, Other
+  lv_obj_t *target_label;
+  lv_obj_t *heat_btn;
+  lv_obj_t *status_label;
+  lv_obj_t *unload_caption;
+  lv_obj_t *extrude_caption;
+  lv_obj_t *retract_caption;
+  lv_obj_t *extrude_icon;
+  Numpad keypad;                // temperature of "Other"
+  int selected_temp;
+  int nozzle_temp;
+  int nozzle_target;
   std::string load_filament_macro;
   std::string unload_filament_macro;
   std::string cooldown_macro;
 
   void show_manual_filament_change();
+  void select_temperature(int temp);
+  void pick_temperature(int temp);
+  void open_keypad();
+  void update_length_captions();
+  void update_heat_state();
 };
 
 #endif // __EXTRUDER_PANEL_H__
