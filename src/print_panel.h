@@ -89,7 +89,7 @@ class PrintPanel : public NotifyConsumer {
   void show_batch_delete_confirmation();
   void delete_next_in_batch(size_t index);
 
-  // Start print: asks for the bed mesh mode and the adaptive purge line (KAMP pins of the Power Script) before sending
+  // Start print: asks for the bed mesh mode and the adaptive purge line (PS_ switches of the Power Script) before sending
   // the print. Printers without those pins start the print straight away.
   struct StartDialog;
   void show_start_dialog(const std::string &path, bool has_mesh, int mesh_mode, bool has_purge, bool purge_on);

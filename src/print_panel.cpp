@@ -1325,9 +1325,9 @@ const char *MESH_MAP[] = {"Off", "Adaptive", "Full", ""};
 
 void PrintPanel::begin_print_flow(const std::string &path, bool ask) {
   State *s = State::get_instance();
-  auto adaptive = s->get_data("/printer_state/output_pin ADAPTIVE_BED_MESH/value"_json_pointer);
-  auto full = s->get_data("/printer_state/output_pin FULL_BED_MESH/value"_json_pointer);
-  auto purge = s->get_data("/printer_state/output_pin ADAPTIVE_PURGE_LINE/value"_json_pointer);
+  auto adaptive = s->get_data("/printer_state/output_pin PS_MESH_ADAPTIVE/value"_json_pointer);
+  auto full = s->get_data("/printer_state/output_pin PS_MESH_FULL/value"_json_pointer);
+  auto purge = s->get_data("/printer_state/output_pin PS_PURGE_ADAPTIVE/value"_json_pointer);
   const bool has_mesh = adaptive.is_number() && full.is_number();
   const bool has_purge = purge.is_number();
   if (!has_mesh && !has_purge) {
@@ -1453,17 +1453,17 @@ void PrintPanel::_start_dialog_event(lv_event_t *event) {
                         : lv_btnmatrix_has_btn_ctrl(dialog->mesh_selector, 1, LV_BTNMATRIX_CTRL_CHECKED) ? 1 : 2;
       (void)mode;
       if (checked != dialog->current_mesh) {
-        script += checked == 0 ? "_BED_MESH_OFF\n" : (checked == 1 ? "_ADAPTIVE_BED_MESH_ON\n" : "_FULL_BED_MESH_ON\n");
+        script += fmt::format(" MESH={}", checked);  // same order as MESH_MAP
       }
     }
     if (dialog->has_purge) {
       const bool on = lv_obj_has_state(dialog->purge_switch, LV_STATE_CHECKED);
       if (on != dialog->current_purge) {
-        script += on ? "_ADAPTIVE_PURGE_LINE_ON\n" : "_ADAPTIVE_PURGE_LINE_OFF\n";
+        script += on ? " PURGE=1" : " PURGE=0";
       }
     }
     if (!script.empty()) {
-      script.pop_back();
+      script = "PS_ADAPTIVE_SETTINGS" + script;
     }
   }
   lv_obj_del_async(dialog->overlay);
