@@ -48,6 +48,9 @@ class PrintPanel : public NotifyConsumer {
     PrintPanel *panel = (PrintPanel*)event->user_data;
     panel->handle_file_card(event);
   };
+  // Opens the start dialog of a file. `ask` adds a confirmation on the printers that have no start dialog.
+  void begin_print_flow(const std::string &path, bool ask = false);
+
  private:
   struct FileCard {
     lv_obj_t *card;
@@ -70,6 +73,8 @@ class PrintPanel : public NotifyConsumer {
   void show_file_widgets(bool visible);
   void update_sort_buttons();
   void show_file_detail(Tree *f);
+  void set_detail_visible(bool visible);  // the file and its buttons, or a hint when there is no file
+  void refresh_print_button();            // green when a print can start
   void handle_file_card(lv_event_t *event);
   void request_file_metadata(Tree *file);
   void update_file_card(const std::string &path, json &metadata);
@@ -87,7 +92,6 @@ class PrintPanel : public NotifyConsumer {
   // Start print: asks for the bed mesh mode and the adaptive purge line (KAMP pins of the Power Script) before sending
   // the print. Printers without those pins start the print straight away.
   struct StartDialog;
-  void begin_print_flow(const std::string &path);
   void show_start_dialog(const std::string &path, bool has_mesh, int mesh_mode, bool has_purge, bool purge_on);
   void start_print_now(const std::string &path, const std::string &prepare_script);
   static void _start_dialog_event(lv_event_t *event);
@@ -119,6 +123,8 @@ class PrintPanel : public NotifyConsumer {
   lv_obj_t *count_label = NULL;
   lv_obj_t *delete_btn = NULL;
   lv_obj_t *action_row = NULL;
+  lv_obj_t *detail_hint = NULL;
+  bool print_blocked = false;
   bool sort_modified = true;
   
   lv_obj_t *file_grid;

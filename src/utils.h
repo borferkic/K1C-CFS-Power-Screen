@@ -33,6 +33,16 @@ namespace KUtils {
   std::string get_wifi_network();
 
   std::string get_obj_name(const std::string &id);
+
+  // Name shown for a G-code or timelapse file: no folder, no extension and none of the material, print time or
+  // recording date that the slicer and the timelapse add at the end ("box_b_PLA_22m34s.gcode" -> "box_b").
+  std::string clean_file_name(const std::string &path);
+
+  // State of print_stats. An active print is printing or paused.
+  bool is_printing();
+  bool is_print_active();
+  // True (and tells the user with a dialog) when `action` cannot run because a print is active.
+  bool blocked_by_print(const char *action);
   std::string to_title(std::string s);
   std::string eta_string(int64_t s);
   size_t bytes_to_mb(size_t s);

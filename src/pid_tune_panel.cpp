@@ -119,15 +119,26 @@ int PidTunePanel::selected_target(HeaterCard &c) {
   return c.options.front();
 }
 
+// Unavailable: grey with muted text (the dimmed green could not be read).
+void PidTunePanel::refresh_start(HeaterCard &c) {
+  const bool available = !printing && !tuning;
+  const lv_color_t text = lv_color_hex(available ? COLOR_ACCENT_DARK : COLOR_MUTED);
+  if (available) {
+    lv_obj_clear_state(c.start, LV_STATE_DISABLED);
+  } else {
+    lv_obj_add_state(c.start, LV_STATE_DISABLED);
+  }
+  lv_obj_set_style_bg_color(c.start, lv_color_hex(COLOR_SECONDARY), LV_STATE_DISABLED);
+  lv_obj_set_style_opa(c.start, LV_OPA_COVER, LV_STATE_DISABLED);
+  lv_obj_set_style_text_color(c.start_label, text, 0);
+  icon_set_color(lv_obj_get_child(c.start, 0), text);
+}
+
 void PidTunePanel::set_printing(bool p) {
   printing = p;
   lv_label_set_text(notice_title, p ? "Not available while printing" : "The printer heats to the selected temperature");
   for (HeaterCard *c : {&hotend, &bed_card}) {
-    if (p || tuning) {
-      lv_obj_add_state(c->start, LV_STATE_DISABLED);
-    } else {
-      lv_obj_clear_state(c->start, LV_STATE_DISABLED);
-    }
+    refresh_start(*c);
   }
 }
 
@@ -135,11 +146,7 @@ void PidTunePanel::set_tuning(bool t) {
   tuning = t;
   for (HeaterCard *c : {&hotend, &bed_card}) {
     lv_label_set_text(c->start_label, t ? "Tuning..." : "Start PID tune");
-    if (t || printing) {
-      lv_obj_add_state(c->start, LV_STATE_DISABLED);
-    } else {
-      lv_obj_clear_state(c->start, LV_STATE_DISABLED);
-    }
+    refresh_start(*c);
   }
 }
 

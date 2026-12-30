@@ -65,7 +65,8 @@ class PrinterTunePanel {
   SquareButton nozzle_clean_btn;
   std::function<void()> console_callback;
 
-  // Place in the grid only the buttons the printer supports.
+  lv_obj_t *group_labels[3];
+  // Three groups by use (print quality, calibrate, advanced), only with the buttons the printer supports.
   void relayout();
   void clean_nozzle();
   

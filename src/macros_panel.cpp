@@ -305,8 +305,8 @@ void MacrosPanel::populate() {
       macro_items.push_back(std::make_shared<MacroItem>(
         grid, name, params, tile_width, hidden,
         [this](MacroItem &item) {
-          // SAVE_CONFIG and the restarts always ask first.
-          if (needs_confirmation(item.name())) {
+          // SAVE_CONFIG and the restarts always ask first; while printing, every macro does.
+          if (needs_confirmation(item.name()) || KUtils::is_print_active()) {
             confirm_run(item);
           } else {
             run_or_open(item);
@@ -343,15 +343,13 @@ void MacrosPanel::run_or_open(MacroItem &item) {
 
 void MacrosPanel::confirm_run(MacroItem &item) {
   const std::string name = item.name();
+  const bool restarts = needs_confirmation(name);
   const bool save_config = name.find("SAVE_CONFIG") != std::string::npos;
-  std::string text = save_config ? "The configuration will be saved and Klipper will restart."
-                                 : "The printer service or firmware will restart.";
-  auto &pstate = State::get_instance()->get_data("/printer_state/print_stats/state"_json_pointer);
-  if (pstate.is_string()) {
-    const std::string state = pstate.template get<std::string>();
-    if (state == "printing" || state == "paused") {
-      text += " This will cancel the current print.";
-    }
+  std::string text = !restarts ? "A print is in progress. This macro can move the printer, change the temperatures or ruin the print."
+                     : save_config ? "The configuration will be saved and Klipper will restart."
+                                   : "The printer service or firmware will restart.";
+  if (restarts && KUtils::is_print_active()) {
+    text += " This will cancel the current print.";
   }
   // Look the tile up again when confirmed: the list may have been rebuilt while the card was open.
   powerui::confirm_dialog(("Run " + name + "?").c_str(), text.c_str(), "Run", powerui::ActionKind::Destructive,

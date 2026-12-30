@@ -118,6 +118,7 @@ class MainPanel : public NotifyConsumer {
 				  const lv_img_dsc_t *icon, const char *text, lv_event_cb_t cb);
   void set_quick_active(QuickButton &button, bool active, const char *text);
   void create_chart_card(lv_obj_t *parent);
+  void fit_chart_scale();
   void set_home_view(bool print_view);
   void update_header();
   void set_title(const char *text);
@@ -196,6 +197,7 @@ class MainPanel : public NotifyConsumer {
   lv_obj_t *chart_toggle;
   lv_obj_t *chart_badge;
   lv_obj_t *temp_chart;
+  lv_coord_t chart_top = 50;
   bool print_view;
 
   std::map<std::string, std::shared_ptr<TempCard>> sensors;

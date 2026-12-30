@@ -245,25 +245,23 @@ void ConsolePanel::handle_kb_input(lv_event_t *e)
     append_log(std::string("> ") + cmd);
     ws.gcode_script(cmd);
 
-    if (!history.empty()) {
-      const auto &front = history.front();
-      
-      if (front != std::string(cmd)) {
-	if (history.size() >= 20) {
-	  history.pop_back();
-	}
-	history.push_front(cmd);
-
-	json h = {
-	  {"namespace", "fluidd"}, // leverage history from fluidd
-	  {"key", "console.commandHistory"},
-	  {"value", history}
-	};
-
-	ws.send_jsonrpc("server.database.post_item", h);
+    // Last used first, without repeats.
+    if (history.empty() || history.front() != cmd) {
+      history.remove(cmd);
+      if (history.size() >= 20) {
+	history.pop_back();
       }
+      history.push_front(cmd);
+
+      json h = {
+	{"namespace", "fluidd"}, // leverage history from fluidd
+	{"key", "console.commandHistory"},
+	{"value", history}
+      };
+
+      ws.send_jsonrpc("server.database.post_item", h);
     }
-		    
+
     lv_textarea_set_text(input, "");
     refresh_chips("");
   }
@@ -274,13 +272,19 @@ void ConsolePanel::handle_select_macro(lv_event_t *e) {
 }
 
 void ConsolePanel::handle_macros(json &j) {
-  // TODO: this is a race condition
-  auto &db_history = State::get_instance()->get_data("/console/commandHistory"_json_pointer);
-
-  if (!db_history.is_null()) {
-    history = db_history.template get<std::list<std::string>>();
+  std::lock_guard<std::mutex> lock(lv_lock);
+  const json db_history = State::get_instance()->get_data("/console/commandHistory"_json_pointer);
+  if (db_history.is_array()) {
+    history.clear();
+    for (const auto &command : db_history) {
+      if (command.is_string()) {
+        history.push_back(command.template get<std::string>());
+      }
+    }
   }
 
+  // Called again after every reconnection.
+  all_macros.clear();
   if (j.contains("result")) {
     const auto &m = j["result"];
     for (const auto &el : m.items()) {
@@ -288,11 +292,10 @@ void ConsolePanel::handle_macros(json &j) {
     }
   }
 
-  std::lock_guard<std::mutex> lock(lv_lock);
   refresh_chips("");
 }
 
-// A shortcut: history first, then macros, filtered by the typed prefix.
+// Shortcuts: the last used commands; while typing, also the macros that start with the text.
 void ConsolePanel::refresh_chips(const std::string &prefix) {
   lv_obj_clean(chips_row);
   std::string upper;
@@ -325,10 +328,15 @@ void ConsolePanel::refresh_chips(const std::string &prefix) {
       add_chip(m);
     }
   }
-  for (const auto &m : all_macros) {
-    if (matches(m)) {
-      add_chip(m);
+  if (!prefix.empty()) {
+    for (const auto &m : all_macros) {
+      if (matches(m) && std::find(history.begin(), history.end(), m) == history.end()) {
+        add_chip(m);
+      }
     }
+  } else if (history.empty()) {
+    powerui::label(chips_row, "Your last commands appear here. Type to search all of them.", &lv_font_montserrat_14,
+                   lv_color_hex(powerui::COLOR_MUTED));
   }
   lv_obj_scroll_to_x(chips_row, 0, LV_ANIM_OFF);
 }

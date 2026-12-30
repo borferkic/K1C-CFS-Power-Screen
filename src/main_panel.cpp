@@ -5,6 +5,7 @@
 #include "spdlog/spdlog.h"
 #include "utils.h"
 
+#include <algorithm>
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <sys/select.h>
@@ -431,6 +432,7 @@ void MainPanel::init(json &j) {
       el.second->update_value(value);
     }
   }
+  fit_chart_scale();
 
   update_filament_state(j, "/result/status");
   if (j.contains("result") && j["result"].is_object() && j["result"].contains("status")
@@ -464,6 +466,7 @@ void MainPanel::consume(json &j) {
       el.second->update_value(value);
     }
   }
+  fit_chart_scale();
 
   update_filament_state(j, "/params/0");
   if (j.contains("params") && j["params"].is_array() && !j["params"].empty() && j["params"][0].is_object()
@@ -686,7 +689,7 @@ void MainPanel::create_chart_card(lv_obj_t *parent) {
 
   lv_obj_t *title = label(chart_card, "Temperatures", &lv_font_montserrat_16, fg);
   lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 0);
-  lv_obj_t *subtitle = label(chart_card, "Last 5 minutes", &lv_font_montserrat_14, muted);
+  lv_obj_t *subtitle = label(chart_card, "Last 5 minutes \u2022 auto scale", &lv_font_montserrat_14, muted);
   lv_obj_align(subtitle, LV_ALIGN_TOP_LEFT, 0, px(23));
 
   chart_toggle = view_toggle(chart_card, &MainPanel::_handle_view_toggle_cb, this);
@@ -718,12 +721,11 @@ void MainPanel::create_chart_card(lv_obj_t *parent) {
   lv_obj_set_style_text_color(temp_chart, muted, LV_PART_TICKS);
 
   lv_chart_set_type(temp_chart, LV_CHART_TYPE_LINE);
-  lv_chart_set_range(temp_chart, LV_CHART_AXIS_PRIMARY_Y, 0, 300);
+  // Six lines, one per number of the axis. A card adds a point every 2 s: 150 points are the 5 minutes on screen.
+  lv_chart_set_range(temp_chart, LV_CHART_AXIS_PRIMARY_Y, 0, 50);
   lv_chart_set_axis_tick(temp_chart, LV_CHART_AXIS_PRIMARY_Y, 0, 0, 6, 1, true, px(34));
-  lv_chart_set_div_line_count(temp_chart, 4, 0);
-  lv_chart_set_point_count(temp_chart, 5000);
-  lv_chart_set_zoom_x(temp_chart, 8533);
-  lv_obj_scroll_to_x(temp_chart, LV_COORD_MAX, LV_ANIM_OFF);
+  lv_chart_set_div_line_count(temp_chart, 6, 0);
+  lv_chart_set_point_count(temp_chart, 150);
 
   // Legend.
   const char *names[3] = {"Extruder", "Bed", "Chamber"};
@@ -738,6 +740,25 @@ void MainPanel::create_chart_card(lv_obj_t *parent) {
     lv_obj_align(dot, LV_ALIGN_TOP_LEFT, px(offsets[i]), px(352));
     lv_obj_t *name = label(chart_card, names[i], &lv_font_montserrat_12, muted);
     lv_obj_align(name, LV_ALIGN_TOP_LEFT, px(offsets[i] + 12), px(351));
+  }
+}
+
+// The axis ends at the first multiple of 50 above everything the chart shows.
+void MainPanel::fit_chart_scale() {
+  lv_coord_t highest = 0;
+  for (lv_chart_series_t *series = lv_chart_get_series_next(temp_chart, NULL); series != NULL;
+       series = lv_chart_get_series_next(temp_chart, series)) {
+    const lv_coord_t *points = lv_chart_get_y_array(temp_chart, series);
+    for (uint16_t i = 0; i < lv_chart_get_point_count(temp_chart); ++i) {
+      if (points[i] != LV_CHART_POINT_NONE && points[i] > highest) {
+        highest = points[i];
+      }
+    }
+  }
+  const lv_coord_t top = std::max(50, (highest / 50 + 1) * 50);
+  if (top != chart_top) {
+    chart_top = top;
+    lv_chart_set_range(temp_chart, LV_CHART_AXIS_PRIMARY_Y, 0, top);
   }
 }
 
@@ -768,7 +789,7 @@ void MainPanel::create_main(lv_obj_t *parent)
     }, LV_EVENT_CLICKED, this);
     lv_obj_add_flag(cfs_pill, LV_OBJ_FLAG_HIDDEN);
 
-    homing_btn = create_quick_button(main_cont, 432, 264, 140, 76, &move, "Homing", &MainPanel::_handle_homing_cb);
+    homing_btn = create_quick_button(main_cont, 432, 264, 140, 76, &move, "Movement", &MainPanel::_handle_homing_cb);
     extrude_btn = create_quick_button(main_cont, 584, 264, 140, 76, &ui_icon_filament, "Filament", &MainPanel::_handle_extrude_cb);
     action_btn = create_quick_button(main_cont, 432, 352, 140, 76, &fan, "Fans", &MainPanel::_handle_fanpanel_cb);
     led_btn = create_quick_button(main_cont, 584, 352, 140, 76, &light_img, "LED Off", &MainPanel::_handle_ledpanel_cb);
@@ -785,11 +806,18 @@ void MainPanel::create_main(lv_obj_t *parent)
       lv_obj_update_layout(chart_badge);
       lv_obj_align_to(chart_badge, chart_toggle, LV_ALIGN_OUT_LEFT_MID, -px(8), 0);
     });
-    // "Exclude objects" chip of the print card: opens the Exclude Object screen when the print has labeled objects.
+    // "Exclude objects" chip of the print card: opens the Exclude Object screen. Like Print Status, it needs two objects.
     print_card.set_exclude_action([this]() { exclude_object_panel.foreground(); });
     exclude_object_panel.set_availability_callback([&print_card](bool available) { print_card.set_exclude_available(available); });
     // "Exclude objects" button of Print Status: needs two or more labeled objects.
     print_status_panel.set_exclude_action([this]() { exclude_object_panel.foreground(); });
+    print_status_panel.set_print_again_action([this](const std::string &file) { print_panel.begin_print_flow(file, true); });
+    print_status_panel.set_back_home_callback([this]() {
+      lv_tabview_set_act(tabview, 0, LV_ANIM_OFF);
+      lv_obj_move_foreground(tabview);
+      overlays.clear();
+      update_header();
+    });
     exclude_object_panel.set_count_callback([this](size_t count) { print_status_panel.set_exclude_count(count); });
     set_home_view(print_card.is_active());
 }

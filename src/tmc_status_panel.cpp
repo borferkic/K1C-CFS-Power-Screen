@@ -2,6 +2,8 @@
 #include "powerui.h"
 #include "spdlog/spdlog.h"
 
+LV_IMG_DECLARE(chart_img);
+
 
 TmcStatusPanel::TmcStatusPanel(KWebSocketClient &c,
 			      std::mutex &lock)
@@ -55,6 +57,9 @@ TmcStatusPanel::TmcStatusPanel(KWebSocketClient &c,
   }, LV_EVENT_VALUE_CHANGED, this);
 
 
+  hint = powerui::empty_state(cont, &chart_img, "Motor driver metrics are off",
+                              "Turn on the switch to see, for each motor, its current (i_rms) and its load (sg_result) live. "
+                              "Useful to spot a motor that skips steps or works too hard.");
   ws.register_notify_update(this);    
 }
 
@@ -89,6 +94,7 @@ void TmcStatusPanel::init(json &j) {
 	spdlog::debug("tmc stepper created {}", el.key());
 	auto tmc_status_cont = std::make_shared<TmcStatusContainer>(ws, cont, el.key());
 	metrics.insert({el.key(), tmc_status_cont});      
+	lv_obj_add_flag(hint, LV_OBJ_FLAG_HIDDEN);
 	tmc_status_cont->update(el.value());
       }
     }
@@ -110,6 +116,7 @@ void TmcStatusPanel::consume(json &j) {
 	spdlog::debug("tmc stepper created {}", el.key());
 	auto tmc_status_cont = std::make_shared<TmcStatusContainer>(ws, cont, el.key());
 	metrics.insert({el.key(), tmc_status_cont});      
+	lv_obj_add_flag(hint, LV_OBJ_FLAG_HIDDEN);
 	tmc_status_cont->update(el.value());
       }
     }

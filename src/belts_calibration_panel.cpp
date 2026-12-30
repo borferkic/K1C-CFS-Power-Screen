@@ -36,6 +36,8 @@ BeltsCalibrationPanel::BeltsCalibrationPanel(KWebSocketClient &c, std::mutex &l)
   , excite_control(NULL)
   , excite_slider(NULL)
   , excite_label(NULL)
+  , excite_minus(NULL)
+  , excite_plus(NULL)
   , excite_dd(NULL)
   , graph_hint(NULL)
   , calibrate_btn(NULL)
@@ -94,15 +96,23 @@ BeltsCalibrationPanel::BeltsCalibrationPanel(KWebSocketClient &c, std::mutex &l)
   lv_obj_set_pos(excite_title, px(20), px(16));
   lv_obj_t *freq_title = label(excite_card, "Frequency", &lv_font_montserrat_12, lv_color_hex(COLOR_MUTED));
   lv_obj_set_pos(freq_title, px(20), px(56));
-  excite_label = label(excite_card, "1 hz", &lv_font_montserrat_20, lv_color_hex(COLOR_FG));
+  excite_label = label(excite_card, "", &lv_font_montserrat_20, lv_color_hex(COLOR_FG));
   lv_obj_align(excite_label, LV_ALIGN_TOP_RIGHT, -px(20), px(48));
 
   excite_slider = lv_slider_create(excite_card);
-  lv_obj_set_size(excite_slider, px(208), px(14));
-  lv_obj_set_pos(excite_slider, px(20), px(92));
+  lv_obj_set_size(excite_slider, px(86), px(14));
+  lv_obj_set_pos(excite_slider, px(81), px(95));
+  // Tenths of Hz. It starts at 50 Hz, in the range where the belts of the K1C resonate.
   lv_slider_set_range(excite_slider, 10, 1400);
+  lv_slider_set_value(excite_slider, 500, LV_ANIM_OFF);
   style_slider(excite_slider);
   lv_obj_add_event_cb(excite_slider, &BeltsCalibrationPanel::_handle_update_slider, LV_EVENT_VALUE_CHANGED, this);
+
+  excite_minus = action_button(excite_card, NULL, "-", ActionKind::Outline, 20, 80, 46, 44,
+			       &BeltsCalibrationPanel::_handle_callback, this);
+  excite_plus = action_button(excite_card, NULL, "+", ActionKind::Outline, 182, 80, 46, 44,
+			      &BeltsCalibrationPanel::_handle_callback, this);
+  show_frequency();
 
   lv_obj_t *axis_title = label(excite_card, "Axis", &lv_font_montserrat_12, lv_color_hex(COLOR_MUTED));
   lv_obj_set_pos(axis_title, px(20), px(142));
@@ -117,7 +127,7 @@ BeltsCalibrationPanel::BeltsCalibrationPanel(KWebSocketClient &c, std::mutex &l)
 				&BeltsCalibrationPanel::_handle_callback, this);
   excite_btn = action_button(cont, &ui_icon_activity, "Excite", ActionKind::Outline, 476, 322, 248, 48,
 			     &BeltsCalibrationPanel::_handle_callback, this);
-  stop_btn = action_button(cont, &ui_icon_estop, "Stop", ActionKind::Destructive, 476, 378, 248, 50,
+  stop_btn = action_button(cont, &ui_icon_estop, "E-Stop", ActionKind::Destructive, 476, 378, 248, 50,
 			   &BeltsCalibrationPanel::_handle_callback, this);
 
   ws.register_method_callback("notify_gcode_response",
@@ -140,6 +150,16 @@ void BeltsCalibrationPanel::foreground() {
 
 void BeltsCalibrationPanel::handle_callback(lv_event_t *event) {
   lv_obj_t *btn = lv_event_get_current_target(event);
+  if (btn == excite_minus || btn == excite_plus) {
+    // Whole Hz, one by one.
+    const int hz = lv_slider_get_value(excite_slider) / 10 + (btn == excite_plus ? 1 : -1);
+    lv_slider_set_value(excite_slider, hz * 10, LV_ANIM_OFF);
+    show_frequency();
+    return;
+  }
+  if ((btn == calibrate_btn || btn == excite_btn) && KUtils::blocked_by_print("Belts / Shake")) {
+    return;
+  }
   if (btn == calibrate_btn) {
     auto config_root = KUtils::get_root_path("config");
     auto png_path = fmt::format("{}/{}", config_root.length() > 0 ? config_root : "/tmp" , BELTS_PNG);
@@ -252,8 +272,10 @@ void BeltsCalibrationPanel::handle_macro_response(json &j) {
 void BeltsCalibrationPanel::handle_update_slider(lv_event_t *e) {
   const lv_event_code_t code = lv_event_get_code(e);
   if (code == LV_EVENT_VALUE_CHANGED) {
-    double hz = (double)lv_slider_get_value(excite_slider);
-    lv_slider_set_value(excite_slider, hz, LV_ANIM_OFF);
-    lv_label_set_text(excite_label, fmt::format("{} hz", hz / 10.0 ).c_str());
+    show_frequency();
   }
+}
+
+void BeltsCalibrationPanel::show_frequency() {
+  lv_label_set_text(excite_label, fmt::format("{:.1f} Hz", lv_slider_get_value(excite_slider) / 10.0).c_str());
 }

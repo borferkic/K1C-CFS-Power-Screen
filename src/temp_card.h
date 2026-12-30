@@ -44,9 +44,14 @@ class TempCard {
   lv_obj_t *tile;
   lv_obj_t *name_label;
   lv_obj_t *value_label;
+  lv_obj_t *target_btn;    // "Set" or the target; NULL on the cards that only measure
   lv_obj_t *target_label;
+  const lv_img_dsc_t *icon_src;
+  std::string name;
+  lv_color_t color;
   int value;
   int target;
+  void place();
   Numpad &numpad;
   std::string id;
   lv_obj_t *chart;

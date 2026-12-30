@@ -2,6 +2,7 @@
 #include "powerui.h"
 #include "config.h"
 #include "state.h"
+#include "utils.h"
 #include "spdlog/spdlog.h"
 #include "subprocess.hpp"
 
@@ -65,11 +66,13 @@ SettingPanel::SettingPanel(KWebSocketClient &c, std::mutex &l, lv_obj_t *parent,
 {
   lv_obj_clear_flag(cont, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_size(cont, LV_PCT(100), LV_PCT(100));
+  lv_obj_set_style_bg_color(cont, lv_color_hex(powerui::COLOR_BG), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(cont, LV_OPA_COVER, LV_PART_MAIN);
 
   sysinfo_panel.set_websocket(&ws);
   sysinfo_panel.set_wifi_callback([this]() { wifi_panel.foreground(); });
   wifi_btn.set_subtitle("Network");
-  restart_btn.set_subtitle("Screen, Klipper, Firmware");
+  restart_btn.set_subtitle("Screen, Klipper or firmware");
   macros_btn.set_subtitle("Run printer macros");
   sysinfo_btn.set_subtitle("Preferences and info");
   spoolman_btn.set_subtitle("Filament system");
@@ -215,6 +218,24 @@ void SettingPanel::refresh_update_lock() {
   } else {
     powerscreen_update_btn.enable();
     powerscreen_update_btn.hide_pill();
+  }
+}
+
+void SettingPanel::refresh_status() {
+  if (!lv_obj_is_visible(cont)) {
+    status_read = false;  // read again as soon as the tab is opened
+    return;
+  }
+  powerscreen_update_btn.set_subtitle(sysinfo_panel.update_summary());
+  if (status_read && lv_tick_elaps(status_read_at) < 10000) {
+    return;
+  }
+  status_read = true;
+  status_read_at = lv_tick_get();
+  const std::string network = KUtils::get_wifi_network();
+  wifi_btn.set_subtitle(network.empty() ? "Not connected" : network.c_str());
+  if (!update_locked) {
+    sysinfo_panel.check_updates_if_old();
   }
 }
 

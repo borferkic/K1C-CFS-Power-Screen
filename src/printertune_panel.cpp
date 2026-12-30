@@ -26,10 +26,6 @@ LV_IMG_DECLARE(ui_icon_plug_zap);
 LV_IMG_DECLARE(cooldown_img);
 LV_IMG_DECLARE(extruder);
 
-// Row heights of the tile grid: three rows fill the panel; more rows keep that height and the panel scrolls.
-static lv_coord_t grid_col_dsc[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-static lv_coord_t grid_rows[8] = {LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-
 PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t *parent, FineTunePanel &finetune)
   : ws(c)
   , cont(lv_obj_create(parent))
@@ -59,17 +55,17 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   , pid_tune_btn(cont, &cooldown_img, "PID Tune", &PrinterTunePanel::_handle_callback, this, true)
   , nozzle_clean_btn(cont, &extruder, "Nozzle Clean", &PrinterTunePanel::_handle_callback, this, true)
 {
-  bedmesh_btn.set_subtitle("Probe the bed surface");
-  finetune_btn.set_subtitle("Z, speed, flow and PA");
-  inputshaper_btn.set_subtitle("Resonance and shapers");
-  belts_calibration_btn.set_subtitle("Belt tension and shake");
-  limits_btn.set_subtitle("Velocity and acceleration");
-  tmc_tune_btn.set_subtitle("Motor driver tuning");
-  tmc_status_btn.set_subtitle("Stepper driver statistics");
-  power_devices_btn.set_subtitle("Printer power outlets");
-  console_btn.set_subtitle("G-code and macros");
+  bedmesh_btn.set_subtitle("Probe the bed");
+  finetune_btn.set_subtitle("Z, speed, flow");
+  inputshaper_btn.set_subtitle("Resonance");
+  belts_calibration_btn.set_subtitle("Belt tension");
+  limits_btn.set_subtitle("Speed, accel");
+  tmc_tune_btn.set_subtitle("Motor drivers");
+  tmc_status_btn.set_subtitle("Driver stats");
+  power_devices_btn.set_subtitle("Power outlets");
+  console_btn.set_subtitle("G-code");
   pid_tune_btn.set_subtitle("Hotend and bed");
-  nozzle_clean_btn.set_subtitle("Clean the nozzle");
+  nozzle_clean_btn.set_subtitle("Asks first");
 
   lv_obj_move_background(cont);
 
@@ -78,50 +74,58 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
 
   tmc_tune_btn.disable();
 
-  lv_obj_set_grid_dsc_array(cont, grid_col_dsc, grid_rows);
-  lv_obj_set_style_pad_all(cont, 12, LV_PART_MAIN);
-  lv_obj_set_style_pad_row(cont, 12, LV_PART_MAIN);
-  lv_obj_set_style_pad_column(cont, 12, LV_PART_MAIN);
+  // Same background as the other screens.
+  lv_obj_set_style_bg_color(cont, lv_color_hex(powerui::COLOR_BG), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(cont, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_width(cont, 0, LV_PART_MAIN);
+  lv_obj_set_style_radius(cont, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(cont, 0, LV_PART_MAIN);
+  const char *titles[3] = {"PRINT QUALITY", "CALIBRATE", "ADVANCED"};
+  for (int g = 0; g < 3; g++) {
+    group_labels[g] = powerui::label(cont, titles[g], &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED));
+  }
 
   relayout();
 }
 
 void PrinterTunePanel::relayout() {
-  const std::vector<std::pair<SquareButton *, bool>> buttons = {
-    {&bedmesh_btn, true},
-    {&finetune_btn, true},
-    {&inputshaper_btn, true},
-    {&belts_calibration_btn, true},
-    {&limits_btn, true},
-    {&tmc_tune_btn, tmc_tune_available},
-    {&tmc_status_btn, tmc_status_available},
-    {&power_devices_btn, power_devices_available},
-    {&console_btn, true},
-    {&pid_tune_btn, true},
-    {&nozzle_clean_btn, nozzle_clean_mode != 0},
+  using powerui::px;
+  const std::vector<std::pair<SquareButton *, bool>> groups[3] = {
+    {{&finetune_btn, true}, {&bedmesh_btn, true}, {&nozzle_clean_btn, nozzle_clean_mode != 0}},
+    {{&inputshaper_btn, true}, {&belts_calibration_btn, true}, {&pid_tune_btn, true}},
+    {{&limits_btn, true},
+     {&tmc_status_btn, tmc_status_available},
+     {&console_btn, true},
+     {&tmc_tune_btn, tmc_tune_available},
+     {&power_devices_btn, power_devices_available}},
   };
 
+  // Three tiles per row. Three rows fill the panel; with more, it scrolls.
   int slot = 0;
-  for (const auto &entry : buttons) {
-    lv_obj_t *btn = entry.first->get_button();
-    if (!entry.second) {
-      lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
-      continue;
+  int y = 10;
+  for (int g = 0; g < 3; g++) {
+    lv_obj_set_pos(group_labels[g], px(14), px(y));
+    y += 22;
+    int column = 0;
+    for (const auto &entry : groups[g]) {
+      lv_obj_t *btn = entry.first->get_button();
+      if (!entry.second) {
+        lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
+        continue;
+      }
+      if (column == 3) {
+        column = 0;
+        y += 120;
+      }
+      lv_obj_clear_flag(btn, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_set_size(btn, px(228), px(108));
+      lv_obj_set_pos(btn, px(12 + column * 240), px(y));
+      column++;
+      slot++;
     }
-    lv_obj_clear_flag(btn, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_grid_cell(btn, LV_GRID_ALIGN_STRETCH, slot % 4, 1,
-                         LV_GRID_ALIGN_STRETCH, slot / 4, 1);
-    slot++;
+    y += 120;
   }
-  // Rows: three rows fill the panel; from the fourth row on the tab scrolls.
-  const int rows = std::max(1, (slot + 3) / 4);
-  const lv_coord_t row_height = (powerui::overlay_height_px() - 4 * 12) / 3;
-  for (int r = 0; r < rows; r++) {
-    grid_rows[r] = row_height;
-  }
-  grid_rows[rows] = LV_GRID_TEMPLATE_LAST;
-  lv_obj_set_grid_dsc_array(cont, grid_col_dsc, grid_rows);
-  if (rows > 3) {
+  if (px(y - 12) > powerui::overlay_height_px()) {
     lv_obj_add_flag(cont, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(cont, LV_DIR_VER);
   } else {
@@ -256,12 +260,7 @@ void PrinterTunePanel::handle_callback(lv_event_t *event) {
 
 // Wipe the nozzle on the brush: the CFS box command when the printer has it, else the Power Script brush macro.
 void PrinterTunePanel::clean_nozzle() {
-  State *st = State::get_instance();
-  auto state = st->get_data("/printer_state/print_stats/state"_json_pointer);
-  const std::string print_state = state.is_string() ? state.template get<std::string>() : "";
-  if (print_state == "printing" || print_state == "paused") {
-    powerui::confirm_dialog("Printing in progress", "Nozzle Clean is not available while printing.", "OK",
-                            powerui::ActionKind::Outline, []() {});
+  if (KUtils::blocked_by_print("Nozzle Clean")) {
     return;
   }
 

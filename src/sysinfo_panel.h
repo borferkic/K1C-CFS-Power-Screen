@@ -19,6 +19,10 @@ class SysInfoPanel {
   void foreground();
   // Opens the Power Update page (PowerScreen and CFS Power Script versions) directly; Back closes the panel.
   void open_power_update();
+  // One line for the Settings tile ("Up to date", "Update available"...).
+  const char *update_summary();
+  // Looks for updates in the background when the last check is hours old.
+  void check_updates_if_old();
   void handle_callback(lv_event_t *event);
   // Start the update in the background and show the waiting screen.
   void start_update();
@@ -97,6 +101,20 @@ class SysInfoPanel {
   lv_obj_t *update_button;
   lv_obj_t *update_button_label;
   lv_obj_t *update_status;
+  // One button checks both programs; each card shows its own UPDATE button only when there is a new version.
+  lv_obj_t *check_button = NULL;
+  uint32_t last_check_at = 0;  // lv_tick, 0 = never
+  void check_all();
+  void refresh_check_button();
+  // Release notes of the new version, or of the installed one. Without notes the K1C photo stays.
+  lv_obj_t *photo_box = NULL;
+  lv_obj_t *notes_box = NULL;
+  lv_obj_t *notes_title = NULL;
+  lv_obj_t *notes_label = NULL;
+  std::mutex notes_mutex;
+  std::string notes_version;
+  std::string notes_text;
+  void show_notes();
 
 
   // General / Updates tabs (created in the constructor body).
@@ -142,9 +160,9 @@ class SysInfoPanel {
   void update_clock();
   void refresh_network();
   void check_for_update();
-  // True when the last check found a newer PowerScreen: the button then updates; otherwise it checks again.
+  // True when the last check found a newer PowerScreen.
   bool update_available = false;
-  void apply_update_button(bool checking);
+  void apply_update_button();
   void create_update_overlay();
   void create_tabs();
   void show_tab(bool updates);

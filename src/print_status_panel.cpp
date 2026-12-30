@@ -6,15 +6,17 @@
 #include "config.h"
 #include "spdlog/spdlog.h"
 
+#include <algorithm>
 #include <cmath>
+#include <ctime>
 
 
 LV_IMG_DECLARE(ui_icon_pause);
 LV_IMG_DECLARE(ui_icon_play);
-LV_IMG_DECLARE(ui_icon_close);
 LV_IMG_DECLARE(ui_icon_tune);
 LV_IMG_DECLARE(ui_icon_exclude);
 LV_IMG_DECLARE(ui_icon_estop);
+LV_IMG_DECLARE(ui_icon_reset);
 LV_IMG_DECLARE(extruder);
 LV_IMG_DECLARE(speed_up_img);
 LV_IMG_DECLARE(extrude);
@@ -79,6 +81,45 @@ std::string without_seconds(const std::string &text) {
   }
   return text;
 }
+
+double number_or(const json &j, const char *key, double fallback) {
+  return j.is_object() && j.contains(key) && j[key].is_number() ? j[key].get<double>() : fallback;
+}
+
+std::string text_or(const json &j, const char *key, const char *fallback) {
+  return j.is_object() && j.contains(key) && j[key].is_string() ? j[key].get<std::string>() : fallback;
+}
+
+// The print refreshes several times per second: only a text that changed is drawn again.
+void set_text(lv_obj_t *label, const std::string &text) {
+  if (text != lv_label_get_text(label)) {
+    lv_label_set_text(label, text.c_str());
+  }
+}
+
+std::string format_time(std::time_t when, const char *format) {
+  char text[24] = {};
+  std::strftime(text, sizeof(text), format, std::localtime(&when));
+  return text;
+}
+
+// "210 / 210°", or "33° / off" when the heater has no target.
+std::string heater_text(const json &heater) {
+  const int temperature = static_cast<int>(number_or(heater, "temperature", 0));
+  const int target = static_cast<int>(number_or(heater, "target", 0));
+  return target > 0 ? fmt::format("{} / {}\xC2\xB0", temperature, target) : fmt::format("{}\xC2\xB0 / off", temperature);
+}
+
+// "6.4 m • 19 g": the weight is the one of the file, in proportion to the filament that was used.
+std::string filament_text(double used_mm, const json &metadata) {
+  std::string text = fmt::format("{:.1f} m", used_mm / 1000.0);
+  const double total_mm = number_or(metadata, "filament_total", 0);
+  const double total_g = number_or(metadata, "filament_weight_total", 0);
+  if (total_mm > 0 && total_g > 0) {
+    text += fmt::format(" \xE2\x80\xA2 {:.0f} g", total_g * used_mm / total_mm);
+  }
+  return text;
+}
 }
 
 PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
@@ -132,8 +173,6 @@ PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
   , time_left(detail_cont, &hourglass, 100, "...")
   , estimated_time_s(0)
   , filament_diameter(1.75) // XXX: check config
-  , extruder_target(-1)
-  , heater_bed_target(-1)
 {
   mini_print_status.set_actions(
     [this]() { ws.send_jsonrpc("printer.print.pause"); },
@@ -397,22 +436,21 @@ PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
     lv_obj_set_style_text_color(file_label, lv_color_hex(powerui::COLOR_FG), LV_PART_MAIN);
 
     lv_obj_set_parent(pbar_cont, left);
-    lv_obj_set_size(pbar_cont, px(248), px(72));
-    lv_obj_set_pos(pbar_cont, px(11), px(11 + JOB_THUMB_HEIGHT + 9 + 28 + 12));  // 12 px below the name, 16 above the buttons
+    lv_obj_set_size(pbar_cont, px(248), px(78));
+    lv_obj_set_pos(pbar_cont, px(11), px(11 + JOB_THUMB_HEIGHT + 9 + 28 - 1));
     lv_obj_set_style_bg_opa(pbar_cont, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_style_border_width(pbar_cont, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_all(pbar_cont, 0, LV_PART_MAIN);
-    lv_obj_set_width(status_label, px(150));
-    lv_obj_set_style_text_align(status_label, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
-    lv_obj_set_style_text_font(status_label, &lv_font_montserrat_16, LV_PART_MAIN);
-    lv_obj_align(status_label, LV_ALIGN_TOP_LEFT, 0, px(6));
-    lv_obj_set_width(progress_label, px(90));
-    lv_obj_set_style_text_align(progress_label, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
-    lv_obj_set_style_text_font(progress_label, &lv_font_montserrat_24, LV_PART_MAIN);
+    // Large percentage on the left and the state on its right; while preparing, the state and when it started instead.
+    lv_obj_set_width(status_label, LV_SIZE_CONTENT);
+    lv_obj_set_width(progress_label, LV_SIZE_CONTENT);
+    lv_obj_set_style_text_font(progress_label, &lv_font_montserrat_40, LV_PART_MAIN);
     lv_obj_set_height(progress_label, LV_SIZE_CONTENT);
-    lv_obj_align(progress_label, LV_ALIGN_TOP_RIGHT, 0, 0);
+    lv_obj_align(progress_label, LV_ALIGN_TOP_LEFT, 0, px(6));
+    started_label = label(pbar_cont, "", &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED));
+    lv_obj_align(started_label, LV_ALIGN_TOP_LEFT, 0, px(38));
     lv_obj_set_size(progress_bar, px(248), px(10));
-    lv_obj_align(progress_bar, LV_ALIGN_BOTTOM_MID, 0, -px(4));
+    lv_obj_align(progress_bar, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_style_bg_color(progress_bar, lv_color_hex(powerui::COLOR_SECONDARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(progress_bar, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_radius(progress_bar, LV_RADIUS_CIRCLE, LV_PART_MAIN);
@@ -424,13 +462,14 @@ PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
     act_pause = action_button(left, &ui_icon_pause, "Pause", ActionKind::Outline, 12, 356, 120, 48, &PrintStatusPanel::_handle_action, this);
     act_resume = action_button(left, &ui_icon_play, "Resume", ActionKind::Primary, 12, 356, 120, 48, &PrintStatusPanel::_handle_action, this);
     lv_obj_add_flag(act_resume, LV_OBJ_FLAG_HIDDEN);
-    act_cancel = action_button(left, &ui_icon_close, "Cancel", ActionKind::Outline, 140, 356, 120, 48, &PrintStatusPanel::_handle_action, this);
+    act_cancel = action_button(left, NULL, "Cancel print", ActionKind::Destructive, 140, 356, 120, 48, &PrintStatusPanel::_handle_action, this);
+    act_again = action_button(left, &ui_icon_reset, "Print again", ActionKind::Outline, 12, 356, 248, 48, &PrintStatusPanel::_handle_action, this);
 
     // Right column. Progress, four lines: title; Layer with its value on the same line; the Elapsed and Remaining
     // titles; their values. A four-digit layer count fits on its own line and never meets the times.
     lv_obj_t *progress_card = card(status_cont, 296, 12, 428, 160);
     lv_obj_move_to_index(progress_card, 0);
-    lv_obj_t *progress_title = label(progress_card, "Progress", &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED));
+    progress_title = label(progress_card, "Progress", &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED));
     lv_obj_set_pos(progress_title, px(14), px(10));
     struct Stat { ImageLabel *item; const char *name; };
     Stat stats[3] = {{&layers, "Layer"}, {&elapsed, "Elapsed"}, {&time_left, "Remaining"}};
@@ -439,7 +478,7 @@ PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
       const bool layer_row = (i == 0);
       lv_obj_t *cell = stats[i].item->get_container();
       lv_obj_set_parent(cell, progress_card);
-      lv_obj_set_size(cell, layer_row ? px(400) : px(column - 6), layer_row ? px(28) : px(62));
+      lv_obj_set_size(cell, layer_row ? px(400) : px(i == 1 ? column - 6 : column + 8), layer_row ? px(28) : px(62));
       lv_obj_set_pos(cell, layer_row ? px(14) : px(14 + (i - 1) * column), layer_row ? px(40) : px(88));
       lv_obj_set_style_bg_opa(cell, LV_OPA_TRANSP, LV_PART_MAIN);
       lv_obj_set_style_border_width(cell, 0, LV_PART_MAIN);
@@ -451,6 +490,12 @@ PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
       }
       lv_obj_t *cell_name = label(cell, stats[i].name, &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED));
       lv_obj_align(cell_name, LV_ALIGN_TOP_LEFT, px(28), layer_row ? px(6) : px(2));
+      if (i == 1) {
+        elapsed_name = cell_name;
+      } else if (i == 2) {
+        remaining_name = cell_name;
+        end_label = label(cell, "", &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED));
+      }
       lv_obj_t *cell_value = lv_obj_get_child(cell, 1);
       if (cell_value != NULL) {
         lv_label_set_long_mode(cell_value, LV_LABEL_LONG_CLIP);
@@ -460,34 +505,33 @@ PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
           lv_obj_set_style_text_font(cell_value, &lv_font_montserrat_24, LV_PART_MAIN);
           lv_obj_align(cell_value, LV_ALIGN_TOP_LEFT, px(96), px(1));
         } else {
-          lv_obj_set_width(cell_value, px(column - 6));
+          lv_obj_set_width(cell_value, LV_SIZE_CONTENT);
           lv_obj_set_style_text_font(cell_value, &lv_font_montserrat_24, LV_PART_MAIN);
           lv_obj_align(cell_value, LV_ALIGN_TOP_LEFT, 0, px(26));
         }
       }
     }
 
-    // Temperature and cooling | Motion: two list cards side by side.
+    // Temperatures and fans | Motion: two list cards side by side.
     struct Row { ImageLabel *item; const char *name; };
-    struct Category { const char *title; int x; Row rows[3]; };
+    struct Category { int x; Row rows[3]; };
     Category categories[2] = {
-      {"Temperature and cooling", 296, {{&extruder_temp, "Extruder"}, {&bed_temp, "Bed"}, {&fan0, "Fans"}}},
-      {"Motion", 514, {{&print_speed, "Speed"}, {&flow_rate, "Flow"}, {&z_offset, "Z offset"}}},
+      {296, {{&extruder_temp, "Nozzle"}, {&bed_temp, "Bed"}, {&fan0, "Fans %"}}},
+      {514, {{&print_speed, "Speed"}, {&flow_rate, "Flow"}, {&z_offset, "Z offset"}}},
     };
-    const int list_top = 12 + 160 + 8;
-    const int list_height = 428 - 56 - 8 - list_top;
+    const int list_top = 12 + 160 + 12;
+    const int list_height = 160;
     const int list_width = (428 - 8) / 2;
-    const int row_step = (list_height - 38) / 3;
+    const int row_step = 48;
     for (const auto &category : categories) {
       lv_obj_t *category_card = card(status_cont, category.x, list_top, list_width, list_height);
       lv_obj_move_to_index(category_card, 0);
-      lv_obj_t *title = label(category_card, category.title, &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED));
-      lv_obj_set_pos(title, px(14), px(10));
+      motion_card = category_card;  // the last one
       for (int i = 0; i < 3; ++i) {
         lv_obj_t *row = category.rows[i].item->get_container();
         lv_obj_set_parent(row, category_card);
         lv_obj_set_size(row, px(list_width - 28), px(row_step));
-        lv_obj_set_pos(row, px(14), px(34 + i * row_step));
+        lv_obj_set_pos(row, px(14), px(7 + i * row_step));
         lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_style_border_width(row, 0, LV_PART_MAIN);
         lv_obj_set_style_pad_all(row, 0, LV_PART_MAIN);
@@ -506,12 +550,29 @@ PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
       }
     }
 
-    // Bottom actions of the right column.
-    act_tune = action_button(status_cont, &ui_icon_tune, "Tune", ActionKind::Outline, 296, 372, 96, 56, &PrintStatusPanel::_handle_action, this);
-    act_exclude = action_button(status_cont, &ui_icon_exclude, "Objects", ActionKind::Outline, 404, 372, 152, 56, &PrintStatusPanel::_handle_action, this);
-    lv_obj_add_state(act_exclude, LV_STATE_DISABLED);
-    act_estop = action_button(status_cont, &ui_icon_estop, "Stop", ActionKind::Destructive, 568, 372, 156, 56, &PrintStatusPanel::_handle_action, this);
+    lv_obj_set_style_text_font(lv_obj_get_child(fan0.get_container(), 1), &lv_font_montserrat_14, LV_PART_MAIN);  // three values
+
+    // Finished print: this card replaces Motion.
+    summary_card = card(status_cont, 514, list_top, list_width, list_height);
+    lv_obj_set_pos(label(summary_card, "Filament used", &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED)), px(14), px(16));
+    filament_value = label(summary_card, "", &lv_font_montserrat_18, lv_color_hex(powerui::COLOR_FG));
+    lv_obj_set_pos(filament_value, px(14), px(37));
+    lv_obj_set_pos(label(summary_card, "Z offset in use", &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED)), px(14), px(85));
+    z_used_value = label(summary_card, "", &lv_font_montserrat_18, lv_color_hex(powerui::COLOR_FG));
+    lv_obj_set_pos(z_used_value, px(14), px(106));
+
+    // Bottom actions of the right column (apply_layout() gives Tune the width that Objects leaves).
+    act_tune = action_button(status_cont, &ui_icon_tune, "Tune", ActionKind::Outline, 296, 356, 264, 72, &PrintStatusPanel::_handle_action, this);
+    act_exclude = action_button(status_cont, &ui_icon_exclude, "Objects", ActionKind::Outline, 434, 356, 126, 72, &PrintStatusPanel::_handle_action, this);
+    act_estop = action_button(status_cont, &ui_icon_estop, "E-Stop", ActionKind::Destructive, 572, 356, 152, 72, &PrintStatusPanel::_handle_action, this);
+    act_done = action_button(status_cont, NULL, LV_SYMBOL_OK "  Done", ActionKind::Primary, 296, 356, 428, 72, &PrintStatusPanel::_handle_action, this);
+    apply_layout(false, false);
   }
+
+  ws.register_method_callback("notify_history_changed", "PrintStatusPanel", [this](json &d) {
+    auto job = d["/params/0/job"_json_pointer];
+    handle_last_job(job);
+  });
 
   ws.register_notify_update(this);
 }
@@ -535,9 +596,6 @@ void PrintStatusPanel::foreground() {
   lv_obj_move_foreground(status_cont);
   powerui::overlay_open("Print Status", [this]() {
     lv_obj_move_background(status_cont);
-    if (back_home_callback) {
-      back_home_callback();
-    }
   });
 }
 
@@ -564,8 +622,6 @@ void PrintStatusPanel::reset() {
   auto v = State::get_instance()
     ->get_data("/printer_state/configfile/config/extruder/filament_diameter"_json_pointer);
   filament_diameter = v.is_null() ? 1.750 : std::stod(v.template get<std::string>());
-  extruder_target = -1;
-  heater_bed_target = -1;
 
   // free src
   lv_img_set_src(thumbnail, NULL);
@@ -577,28 +633,10 @@ void PrintStatusPanel::reset() {
 
 void PrintStatusPanel::init(json &fans) {
   fan_speeds.clear();
-  std::vector<std::string> values;
   for (auto &f : fans.items()) {
-    std::string fan_name = f.key();
-
-    auto fan_value = State::get_instance()
-      ->get_data(json::json_pointer(fmt::format("/printer_state/{}/value", fan_name)));    
-    if (!fan_value.is_null()) {
-      int v = static_cast<int>(fan_value.template get<double>() * 100);
-      fan_speeds.insert({fan_name, v});
-      values.push_back(fmt::format("{}%", v));
-    }
-
-    fan_value = State::get_instance()
-      ->get_data(json::json_pointer(fmt::format("/printer_state/{}/speed", fan_name)));
-    if (!fan_value.is_null()) {
-      int v = static_cast<int>(fan_value.template get<double>() * 100);
-      fan_speeds.insert({fan_name, v});
-      values.push_back(fmt::format("{}%", v));
-    }
+    fan_speeds.insert({f.key(), 0});
   }
-
-  fan0.update_label(fmt::format("{}", fmt::join(values, ", ")).c_str());
+  request_last_job();
 
   reset();
   populate();
@@ -606,7 +644,6 @@ void PrintStatusPanel::init(json &fans) {
     ->get_data("/printer_state/print_stats/state"_json_pointer);
   if (!pstat_state.is_null()) {
     auto pstatus = pstat_state.template get<std::string>();
-    update_status_label(pstatus);
     if (pstatus != "printing" && pstatus != "paused") {
       mini_print_status.hide();
     }
@@ -624,16 +661,10 @@ void PrintStatusPanel::populate() {
   if (!printfile.is_null()) {
     const std::string fname = printfile.template get<std::string>();
     if (fname.length() > 0) {
-      const size_t separator = fname.find_last_of("/\\");
-      const std::string display_name = separator == std::string::npos
-        ? fname
-        : fname.substr(separator + 1);
-      const size_t extension = display_name.find_last_of('.');
-      const std::string name_without_extension = extension == std::string::npos || extension == 0
-        ? display_name
-        : display_name.substr(0, extension);
-      lv_label_set_text(file_label, name_without_extension.c_str());
-      mini_print_status.update_name(name_without_extension);
+      job_file = fname;
+      const std::string display_name = KUtils::clean_file_name(fname);
+      lv_label_set_text(file_label, display_name.c_str());
+      mini_print_status.update_name(display_name);
       lv_obj_clear_flag(file_cont, LV_OBJ_FLAG_HIDDEN);
 
       json fname_input = {{"filename", fname }};
@@ -655,16 +686,11 @@ void PrintStatusPanel::populate() {
     update_pause_resume(false);
   }
 
-  // progress percentage
-  auto v = s->get_data("/printer_state/virtual_sdcard/progress"_json_pointer);
-  if (!v.is_null()) {
-    int new_value = static_cast<int>(v.template get<double>() * 100);
-    lv_bar_set_value(progress_bar, new_value, LV_ANIM_ON);
-    lv_label_set_text(progress_label, fmt::format("{}%", new_value).c_str());
-    mini_print_status.update_progress(new_value);
-  }
+  update_temperatures();
+  update_fans();
+  refresh_job();
 
-  v = s->get_data(
+  auto v = s->get_data(
       "/printer_state/gcode_move/homing_origin/2"_json_pointer);
   if (!v.is_null()) {
     z_offset.update_label(fmt::format("{:.3f} mm", v.template get<double>()).c_str());
@@ -683,19 +709,14 @@ void PrintStatusPanel::handle_metadata(const std::string &gcode_file, json &j) {
   auto eta = j["/result/estimated_time"_json_pointer];
   if (!eta.is_null()) {
     estimated_time_s = static_cast<uint32_t>(eta.template get<float>());
-    spdlog::trace("updated eta {}", estimated_time_s);        
-
-    json &v = State::get_instance()->get_data("/printer_state/print_stats/print_duration"_json_pointer);
-    if (!v.is_null()) {
-      uint32_t passed = static_cast<uint32_t>(v.template get<float>());
-      spdlog::trace("updated time progress in handle metadata, passed {}", passed);
-
-      std::lock_guard<std::mutex> lock(lv_lock);
-      update_time_progress(passed);
-    }
+    spdlog::trace("updated eta {}", estimated_time_s);
   }
 
-  current_file = j["/result"_json_pointer];
+  {
+    std::lock_guard<std::mutex> lock(lv_lock);
+    current_file = j["/result"_json_pointer];
+    refresh_job();
+  }
 
   auto material = j["/result/filament_type"_json_pointer];
   if (material.is_string()) {
@@ -734,7 +755,6 @@ void PrintStatusPanel::consume(json &j) {
   auto& pstate = j["/params/0/print_stats/state"_json_pointer];
   if (!pstate.is_null()) {
     auto print_status = pstate.template get<std::string>();
-    update_status_label(print_status);
     if (print_status != "printing" && print_status != "paused") {
       mini_print_status.hide();
     } else {
@@ -744,32 +764,13 @@ void PrintStatusPanel::consume(json &j) {
     mini_print_status.update_status(print_status);
   }
 
-  auto v = j["/params/0/extruder/target"_json_pointer];
-  if (!v.is_null()) {
-    extruder_target = v.template get<int>();
+  const json &changes = j["/params/0"_json_pointer];
+  if (changes.contains("extruder") || changes.contains("heater_bed")) {
+    update_temperatures();
   }
-
-  v = j["/params/0/heater_bed/target"_json_pointer];
-  if (!v.is_null()) {
-    heater_bed_target = v.template get<int>();
-  }  
-  
-  v = j["/params/0/extruder/temperature"_json_pointer];
-  if (!v.is_null()) {
-    if (extruder_target > 0) {
-      extruder_temp.update_label(fmt::format("{} / {}", v.template get<int>(), extruder_target).c_str());
-    } else {
-      extruder_temp.update_label(fmt::format("{}", v.template get<int>()).c_str());
-    }
-  }
-
-  v = j["/params/0/heater_bed/temperature"_json_pointer];
-  if (!v.is_null()) {
-    if (heater_bed_target > 0) {
-      bed_temp.update_label(fmt::format("{} / {}", v.template get<int>(), heater_bed_target).c_str());
-    } else {
-      bed_temp.update_label(fmt::format("{}", v.template get<int>()).c_str());
-    }
+  update_fans();
+  if (changes.contains("print_stats") || changes.contains("virtual_sdcard")) {
+    refresh_job();
   }
 
   // speed
@@ -780,7 +781,7 @@ void PrintStatusPanel::consume(json &j) {
   }
   
   // zoffset
-  v = j["/params/0/gcode_move/homing_origin/2"_json_pointer];
+  auto v = j["/params/0/gcode_move/homing_origin/2"_json_pointer];
   if (!v.is_null()) {
     z_offset.update_label(fmt::format("{:.3f} mm", v.template get<double>()).c_str());
   }
@@ -788,43 +789,6 @@ void PrintStatusPanel::consume(json &j) {
   v = j["/params/0/gcode_move/speed_factor"_json_pointer];
   if (!v.is_null()) {
     mini_print_status.update_speed(static_cast<int>(std::lround(v.template get<double>() * 100)));
-  }
-
-  std::vector<std::string> values;
-  for (auto &f : fan_speeds) {
-    std::string fan_name = f.first;
-
-    int fv = f.second;
-    auto fan_value = j[json::json_pointer(fmt::format("/params/0/{}/value", fan_name))];
-    if (!fan_value.is_null()) {
-      fv = static_cast<int>(fan_value.template get<double>() * 100);
-      f.second = fv;
-    }
-
-    fan_value = j[json::json_pointer(fmt::format("/params/0/{}/speed", fan_name))];
-    if (!fan_value.is_null()) {
-      fv = static_cast<int>(fan_value.template get<double>() * 100);
-      f.second = fv;
-    }
-    values.push_back(fmt::format("{}%", fv));
-  }
-
-  fan0.update_label(fmt::format("{}", fmt::join(values, ", ")).c_str());
-
-  // progress
-  v = j["/params/0/print_stats/print_duration"_json_pointer];
-  if (!v.is_null()) {
-    uint32_t passed = static_cast<uint32_t>(v.template get<float>());
-    update_time_progress(passed);
-  }
-
-  // progress percentage
-  v = j["/params/0/virtual_sdcard/progress"_json_pointer];
-  if (!v.is_null()) {
-    int new_value = static_cast<int>(v.template get<double>() * 100);
-    lv_bar_set_value(progress_bar, new_value, LV_ANIM_ON);
-    lv_label_set_text(progress_label, fmt::format("{}%", new_value).c_str());
-    mini_print_status.update_progress(new_value);
   }
 
   v = j["/params/0/motion_report/live_extruder_velocity"_json_pointer];
@@ -865,7 +829,10 @@ void PrintStatusPanel::update_pause_resume(bool paused) {
   }
   lv_obj_clear_state(act_pause, LV_STATE_DISABLED);
   lv_obj_clear_state(act_resume, LV_STATE_DISABLED);
-  if (paused) {
+  if (!job_active) {
+    lv_obj_add_flag(act_pause, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(act_resume, LV_OBJ_FLAG_HIDDEN);
+  } else if (paused) {
     lv_obj_add_flag(act_pause, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(act_resume, LV_OBJ_FLAG_HIDDEN);
   } else {
@@ -875,13 +842,182 @@ void PrintStatusPanel::update_pause_resume(bool paused) {
 }
 
 void PrintStatusPanel::set_exclude_count(size_t count) {
-  if (act_exclude == NULL) {
+  has_objects = count >= 2;
+  refresh_job();
+}
+
+// Job card, Progress card and buttons of a running print, or of a finished one (nothing left to pause, cancel or stop).
+void PrintStatusPanel::apply_layout(bool preparing, bool complete) {
+  const int key = (job_active ? 1 : 0) | (has_objects ? 2 : 0) | (job_file.empty() ? 0 : 4) | (preparing ? 8 : 0) |
+                  (complete ? 16 : 0);
+  if (key == layout_key) {
     return;
   }
-  if (count >= 2) {
-    lv_obj_clear_state(act_exclude, LV_STATE_DISABLED);
+  layout_key = key;
+
+  auto show = [](lv_obj_t *obj, bool visible) {
+    if (visible) {
+      lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    } else {
+      lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    }
+  };
+  const json paused = State::get_instance()->get_data("/printer_state/pause_resume/is_paused"_json_pointer);
+  update_pause_resume(paused.is_boolean() && paused.get<bool>());
+  show(act_cancel, job_active);
+  show(act_tune, job_active);
+  show(act_estop, job_active);
+  show(act_exclude, job_active && has_objects);
+  lv_obj_set_width(act_tune, powerui::px(has_objects ? 126 : 264));
+  show(motion_card, job_active);
+  show(summary_card, !job_active);
+  show(act_done, !job_active);
+  show(act_again, !job_active && !job_file.empty());
+
+  show(progress_label, !preparing);
+  show(started_label, preparing);
+  lv_obj_set_style_text_font(status_label, preparing ? &lv_font_montserrat_20 : &lv_font_montserrat_14, LV_PART_MAIN);
+  if (preparing) {
+    lv_obj_align(status_label, LV_ALIGN_TOP_LEFT, 0, powerui::px(10));
   } else {
-    lv_obj_add_state(act_exclude, LV_STATE_DISABLED);
+    lv_obj_align(status_label, LV_ALIGN_TOP_RIGHT, 0, powerui::px(27));
+  }
+
+  lv_label_set_text(progress_title, job_active ? "Progress" : "Summary");
+  lv_label_set_text(elapsed_name, job_active ? "Elapsed" : "Print time");
+  lv_label_set_text(remaining_name, job_active ? "Remaining" : (complete ? "Finished" : "Stopped"));
+  lv_obj_set_style_text_color(lv_obj_get_child(time_left.get_container(), 1),
+                              lv_color_hex(preparing || !(job_active || complete) ? powerui::COLOR_FG : powerui::COLOR_ACCENT),
+                              LV_PART_MAIN);
+}
+
+void PrintStatusPanel::refresh_job() {
+  State *s = State::get_instance();
+  const json stats = s->get_data("/printer_state/print_stats"_json_pointer);
+  const std::string state = text_or(stats, "state", "ready");
+  const uint32_t passed = static_cast<uint32_t>(number_or(stats, "print_duration", 0));
+
+  const bool was_active = job_active;
+  job_active = state == "printing" || state == "paused";
+  if (was_active && !job_active) {
+    finished_at = std::time(nullptr);
+  }
+  const bool complete = state == "complete";
+  // print_duration only starts to count with the first extrusion: until then the printer heats, homes and cleans.
+  const bool preparing = state == "printing" && passed == 0;
+  apply_layout(preparing, complete);
+  update_status_label(preparing ? "preparing" : state);
+
+  // The percentage follows the time, like the remaining time; without an estimate, the position in the file.
+  int percent = 0;
+  if (complete) {
+    percent = 100;
+  } else if (estimated_time_s > 0) {
+    percent = static_cast<int>(std::min<uint64_t>(99, static_cast<uint64_t>(passed) * 100 / estimated_time_s));
+  } else {
+    percent = static_cast<int>(number_or(s->get_data("/printer_state/virtual_sdcard"_json_pointer), "progress", 0) * 100);
+  }
+  if (lv_bar_get_value(progress_bar) != percent) {
+    lv_bar_set_value(progress_bar, percent, LV_ANIM_OFF);
+  }
+  set_text(progress_label, fmt::format("{}%", percent));
+  mini_print_status.update_progress(percent);
+
+  elapsed.update_label(without_seconds(KUtils::eta_string(passed)).c_str());
+  mini_print_status.update_elapsed(passed);
+
+  std::string time_text = "...";
+  std::string end_text;
+  if (!job_active) {
+    time_text = finished_at > 0 ? format_time(finished_at, "%H:%M") : "--:--";
+    end_text = finished_at > 0 ? format_time(finished_at, "%b %d") : "";
+  } else if (estimated_time_s > passed) {
+    const uint32_t remaining = estimated_time_s - passed;
+    time_text = without_seconds(KUtils::eta_string(remaining));
+    mini_print_status.update_eta(remaining);
+    if (preparing) {
+      end_text = "after preparing";
+    } else if (state == "printing") {
+      end_text = "ends " + format_time(std::time(nullptr) + remaining, "%H:%M");
+    }
+  } else {
+    mini_print_status.update_eta_unknown();
+  }
+  lv_obj_t *time_value = lv_obj_get_child(time_left.get_container(), 1);
+  const bool moved = time_text != lv_label_get_text(time_value) || end_text != lv_label_get_text(end_label);
+  if (moved) {
+    time_left.update_label(time_text.c_str());
+    lv_label_set_text(end_label, end_text.c_str());
+    lv_obj_align_to(end_label, time_value, LV_ALIGN_OUT_RIGHT_MID, powerui::px(8), 0);
+  }
+
+  if (preparing) {
+    const uint32_t since = static_cast<uint32_t>(number_or(stats, "total_duration", 0));
+    set_text(started_label, "Started " + KUtils::eta_string(since) + " ago");
+  }
+
+  set_text(filament_value, filament_text(number_or(stats, "filament_used", 0), current_file));
+  // The offset of the print: a finished one keeps the last value it had.
+  const json origin = s->get_data("/printer_state/gcode_move/homing_origin/2"_json_pointer);
+  if (origin.is_number() && (job_active || *lv_label_get_text(z_used_value) == '\0')) {
+    set_text(z_used_value, fmt::format("{:.3f} mm", origin.get<double>()));
+  }
+}
+
+void PrintStatusPanel::update_temperatures() {
+  State *s = State::get_instance();
+  extruder_temp.update_label(heater_text(s->get_data("/printer_state/extruder"_json_pointer)).c_str());
+  bed_temp.update_label(heater_text(s->get_data("/printer_state/heater_bed"_json_pointer)).c_str());
+}
+
+// Percentages of every fan, separated by dots: "100 • 0 • 91".
+void PrintStatusPanel::update_fans() {
+  std::string text;
+  for (auto &f : fan_speeds) {
+    const json &fan_state = State::get_instance()->get_data(json::json_pointer("/printer_state/" + f.first));
+    f.second = static_cast<int>(std::lround(number_or(fan_state, "speed", number_or(fan_state, "value", 0)) * 100));
+    text += (text.empty() ? "" : " \xE2\x80\xA2 ") + std::to_string(f.second);
+  }
+  fan0.update_label(text.c_str());
+}
+
+void PrintStatusPanel::request_last_job() {
+  ws.send_jsonrpc("server.history.list", json{{"limit", 1}, {"order", "desc"}}, [this](json &d) {
+    auto job = d["/result/jobs/0"_json_pointer];
+    handle_last_job(job);
+  });
+}
+
+// Last job of Moonraker's history: when it ended, and the "Last print" of the Home card.
+void PrintStatusPanel::handle_last_job(json &job) {
+  const std::string status = text_or(job, "status", "in_progress");
+  if (status == "in_progress") {
+    return;
+  }
+  const std::string file = text_or(job, "filename", "");
+  const json metadata = job.contains("metadata") ? job["metadata"] : json::object();
+  MiniPrintStatus::LastPrint last;
+  last.name = KUtils::clean_file_name(file);
+  last.completed = status == "completed";
+  last.when = format_time(static_cast<std::time_t>(number_or(job, "end_time", 0)), "%b %d %H:%M");
+  last.duration = without_seconds(KUtils::eta_string(static_cast<int64_t>(number_or(job, "print_duration", 0))));
+  last.filament = filament_text(number_or(job, "filament_used", 0), metadata);
+  const size_t weight = last.filament.rfind("\xA2 ");
+  if (weight != std::string::npos) {
+    last.filament.erase(0, weight + 2);  // only the grams fit there
+  }
+  const int layer_count = static_cast<int>(number_or(metadata, "layer_count", 0));
+  last.layers = layer_count > 0 ? std::to_string(layer_count) : "-";
+  json wrapped = {{"result", metadata}};
+  const auto thumb = KUtils::get_thumbnail(file, wrapped, powerui::overlay_width_scale());
+  last.thumbnail = thumb.first;
+  last.thumbnail_width = static_cast<int>(thumb.second);
+
+  std::lock_guard<std::mutex> lock(lv_lock);
+  mini_print_status.set_last_print(last);
+  if (!job_active && file == job_file) {
+    finished_at = static_cast<std::time_t>(number_or(job, "end_time", 0));
+    refresh_job();
   }
 }
 
@@ -910,7 +1046,15 @@ void PrintStatusPanel::handle_action(lv_event_t *event) {
     return;
   }
   lv_obj_t *btn = lv_event_get_current_target(event);
-  if (btn == act_pause) {
+  if (btn == act_done) {
+    if (back_home_callback) {
+      back_home_callback();
+    }
+  } else if (btn == act_again) {
+    if (print_again_action) {
+      print_again_action(job_file);
+    }
+  } else if (btn == act_pause) {
     ws.send_jsonrpc("printer.print.pause");
     lv_obj_add_state(act_pause, LV_STATE_DISABLED);
   } else if (btn == act_resume) {
@@ -958,10 +1102,17 @@ void PrintStatusPanel::handle_callback(lv_event_t *event) {
 }
 
 void PrintStatusPanel::update_status_label(const std::string &status) {
+  if (status == shown_status) {
+    return;
+  }
+  shown_status = status;
   const char *text = "READY";
   lv_color_t color = lv_color_hex(powerui::COLOR_WHITE);
 
-  if (status == "printing") {
+  if (status == "preparing") {
+    text = "PREPARING";
+    color = lv_color_hex(powerui::COLOR_WARNING);
+  } else if (status == "printing") {
     text = "PRINTING";
     color = lv_color_hex(powerui::COLOR_ACCENT);
   } else if (status == "paused") {
@@ -988,22 +1139,6 @@ void PrintStatusPanel::update_clock() {
   char time_text[6] = {};
   std::strftime(time_text, sizeof(time_text), "%H:%M", &local_time);
   lv_label_set_text(time_label, time_text);
-}
-
-void PrintStatusPanel::update_time_progress(uint32_t time_passed) {
-    int32_t remaining = estimated_time_s - time_passed;
-    if (remaining < 0) {
-      // XXX: better estimate
-      time_left.update_label("...");
-      mini_print_status.update_eta_unknown();
-    } else {
-      auto eta_str = KUtils::eta_string(remaining);
-      time_left.update_label(without_seconds(eta_str).c_str());
-      mini_print_status.update_eta(static_cast<uint32_t>(remaining));
-    }
-
-    elapsed.update_label(without_seconds(KUtils::eta_string(time_passed)).c_str());
-    mini_print_status.update_elapsed(time_passed);
 }
 
 void PrintStatusPanel::update_layers(json &info) {

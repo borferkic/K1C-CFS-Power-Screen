@@ -30,7 +30,7 @@ FilePanel::FilePanel(lv_obj_t *parent)
   lv_obj_set_style_pad_all(file_cont, 0, LV_PART_MAIN);
 
   lv_obj_t *preview = plain(file_cont);
-  lv_obj_set_size(preview, LV_PCT(100), px(168));
+  lv_obj_set_size(preview, LV_PCT(100), px(150));
   lv_obj_set_pos(preview, 0, 0);
   lv_obj_set_style_bg_color(preview, lv_color_hex(COLOR_BG), 0);
   lv_obj_set_style_bg_opa(preview, LV_OPA_COVER, 0);
@@ -44,9 +44,10 @@ FilePanel::FilePanel(lv_obj_t *parent)
   lv_obj_set_style_pad_all(thumbnail, 0, LV_PART_MAIN);
   lv_obj_set_style_bg_opa(thumbnail, LV_OPA_TRANSP, LV_PART_MAIN);
 
-  lv_obj_set_width(fname_label, LV_PCT(100));
-  lv_label_set_long_mode(fname_label, LV_LABEL_LONG_CLIP);
-  lv_obj_set_pos(fname_label, 0, px(176));
+  // The whole name, in two lines.
+  lv_obj_set_size(fname_label, LV_PCT(100), px(40));
+  lv_label_set_long_mode(fname_label, LV_LABEL_LONG_DOT);
+  lv_obj_set_pos(fname_label, 0, px(158));
   lv_obj_set_style_text_align(fname_label, LV_TEXT_ALIGN_LEFT, 0);
   lv_obj_set_style_text_color(fname_label, lv_color_hex(COLOR_FG), 0);
   lv_obj_set_style_text_font(fname_label, &lv_font_montserrat_16, 0);
@@ -55,7 +56,7 @@ FilePanel::FilePanel(lv_obj_t *parent)
   lv_label_set_text(fname_sub, "");
   lv_obj_set_width(fname_sub, LV_PCT(100));
   lv_label_set_long_mode(fname_sub, LV_LABEL_LONG_CLIP);
-  lv_obj_set_pos(fname_sub, 0, px(198));
+  lv_obj_set_pos(fname_sub, 0, px(201));
   lv_obj_set_style_text_color(fname_sub, lv_color_hex(COLOR_MUTED), 0);
   lv_obj_set_style_text_font(fname_sub, &lv_font_montserrat_12, 0);
 
@@ -131,7 +132,7 @@ void FilePanel::refresh_view(json &j, const std::string &gcode_path) {
     const std::time_t stamp = static_cast<std::time_t>(modified.template get<double>());
     char date[16] = {};
     std::strftime(date, sizeof(date), "%b %d", std::localtime(&stamp));
-    sub += std::string(sub.empty() ? "" : " - ") + "modified " + date;
+    sub += std::string(sub.empty() ? "" : " \u2022 ") + "modified " + date;
   }
   lv_label_set_text(fname_sub, sub.c_str());
 
@@ -142,7 +143,7 @@ void FilePanel::refresh_view(json &j, const std::string &gcode_path) {
     auto screen_width = powerui::overlay_width_px();
     size_t thumb_width = thumb_detail.second > 0 ? thumb_detail.second : 300;
     (void)screen_width;
-    uint32_t normalized_thumb_scale = (150.0 / (double)thumb_width) * 256;
+    uint32_t normalized_thumb_scale = (140.0 / (double)thumb_width) * 256;
     thumbnail_source = "A:" + fullpath;
     lv_img_set_src(thumbnail, thumbnail_source.c_str());
     lv_img_set_zoom(thumbnail, normalized_thumb_scale);

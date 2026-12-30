@@ -12,12 +12,13 @@ SquareButton::SquareButton(lv_obj_t *parent,
                            const char *text,
                            lv_event_cb_t cb,
                            void *user_data,
-                           bool compact)
+                           bool is_compact)
   : button(lv_btn_create(parent))
   , icon_tile(NULL)
   , icon(NULL)
   , text_cont(NULL)
   , label(NULL)
+  , compact(is_compact)
 {
   using namespace powerui;
   icon_color = lv_color_hex(ICON_COLOR);
@@ -39,7 +40,7 @@ SquareButton::SquareButton(lv_obj_t *parent,
   const int tile_px = compact ? 44 : 60;
   const int tile_margin = compact ? 10 : 14;
   lv_obj_set_size(icon_tile, px(tile_px), px(tile_px));
-  lv_obj_align(icon_tile, LV_ALIGN_TOP_LEFT, px(tile_margin), px(tile_margin));
+  lv_obj_align(icon_tile, compact ? LV_ALIGN_LEFT_MID : LV_ALIGN_TOP_LEFT, px(tile_margin), compact ? 0 : px(tile_margin));
   lv_obj_set_style_radius(icon_tile, px(12), 0);
   lv_obj_set_style_bg_color(icon_tile, lv_color_hex(powerui::COLOR_SECONDARY), 0);
   lv_obj_set_style_bg_opa(icon_tile, LV_OPA_COVER, 0);
@@ -56,30 +57,23 @@ SquareButton::SquareButton(lv_obj_t *parent,
   lv_obj_set_style_img_recolor(icon, icon_color, LV_PART_MAIN | LV_STATE_DEFAULT);
   lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-  // Title and subtitle: a fixed-height block at the bottom so every title sits on the same line.
+  // Title and subtitle: a fixed-height block so every title sits on the same line, at the bottom (or right of the icon).
   text_cont = plain(button);
-  lv_obj_set_size(text_cont, LV_PCT(100), px(compact ? 20 : 56));
-  lv_obj_align(text_cont, LV_ALIGN_BOTTOM_LEFT, 0, -px(compact ? 10 : 14));
-  lv_obj_set_style_pad_left(text_cont, px(compact ? 10 : 14), 0);
-  lv_obj_set_style_pad_right(text_cont, px(10), 0);
+  lv_obj_set_size(text_cont, LV_PCT(100), px(compact ? 46 : 58));
+  lv_obj_align(text_cont, compact ? LV_ALIGN_LEFT_MID : LV_ALIGN_BOTTOM_LEFT, 0, compact ? 0 : -px(14));
+  lv_obj_set_style_pad_left(text_cont, px(compact ? 64 : 14), 0);
+  lv_obj_set_style_pad_right(text_cont, px(compact ? 4 : 10), 0);
   lv_obj_set_layout(text_cont, LV_LAYOUT_FLEX);
   lv_obj_set_flex_flow(text_cont, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(text_cont, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   lv_obj_set_style_pad_row(text_cont, px(3), 0);
 
-  // Compact: the title sits to the right of the icon, centered on it, and wraps to a second line if needed.
-  label = lv_label_create(compact ? button : text_cont);
+  label = lv_label_create(text_cont);
   lv_label_set_text(label, text);
   lv_obj_set_style_text_color(label, text_color, LV_PART_MAIN | LV_STATE_DEFAULT);
-  lv_obj_set_style_text_font(label, &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
-  if (compact) {
-    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(label, px(100));
-    lv_obj_align_to(label, icon_tile, LV_ALIGN_OUT_RIGHT_MID, px(8), 0);
-  } else {
-    lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(label, LV_PCT(100));
-  }
+  lv_obj_set_style_text_font(label, compact ? &lv_font_montserrat_18 : &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
+  lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
+  lv_obj_set_width(label, LV_PCT(100));
 
   if (cb != NULL) {
     lv_obj_add_event_cb(button, cb, LV_EVENT_CLICKED, user_data);
@@ -92,10 +86,10 @@ SquareButton::~SquareButton() {
 void SquareButton::set_subtitle(const char *text) {
   if (subtitle == NULL) {
     subtitle = lv_label_create(text_cont);
-    lv_label_set_long_mode(subtitle, LV_LABEL_LONG_CLIP);
+    lv_label_set_long_mode(subtitle, compact ? LV_LABEL_LONG_CLIP : LV_LABEL_LONG_WRAP);
     lv_obj_set_width(subtitle, LV_PCT(100));
     lv_obj_set_style_text_color(subtitle, lv_color_hex(powerui::COLOR_MUTED), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(subtitle, &lv_font_montserrat_12, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(subtitle, compact ? &lv_font_montserrat_14 : &lv_font_montserrat_12, LV_PART_MAIN | LV_STATE_DEFAULT);
   }
   lv_label_set_text(subtitle, text);
 }

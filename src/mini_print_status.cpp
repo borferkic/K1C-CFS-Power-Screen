@@ -10,6 +10,7 @@ LV_IMG_DECLARE(pause_img);
 LV_IMG_DECLARE(resume);
 LV_IMG_DECLARE(cancel);
 LV_IMG_DECLARE(ui_icon_exclude);
+LV_IMG_DECLARE(print);
 
 namespace {
 constexpr int SPEED_PRESETS[3] = {50, 100, 125};
@@ -62,6 +63,8 @@ MiniPrintStatus::MiniPrintStatus(lv_obj_t *parent,
   , speed_chip(NULL)
   , speed_chip_label(NULL)
   , speed_percent(100)
+  , idle_cover(NULL)
+  , has_last_print(false)
   , status("n/a")
   , active(false)
 {
@@ -178,7 +181,7 @@ MiniPrintStatus::MiniPrintStatus(lv_obj_t *parent,
     }
   }
 
-  // Actions: Pause/Resume and Stop.
+  // Actions: Pause/Resume and Cancel print.
   const int btn_w = (CONTENT_W - 12) / 2;
   pause_btn = action_button(cont, 0, 314, btn_w, 60, COLOR_SECONDARY, COLOR_WHITE, LV_OPA_10);
   pause_icon = icon(pause_btn, &pause_img, 24, fg);
@@ -187,11 +190,50 @@ MiniPrintStatus::MiniPrintStatus(lv_obj_t *parent,
 
   stop_btn = action_button(cont, btn_w + 12, 314, btn_w, 60, COLOR_CARD, COLOR_DESTRUCTIVE, LV_OPA_40);
   icon(stop_btn, &cancel, 22, lv_color_hex(COLOR_DESTRUCTIVE));
-  label(stop_btn, "Stop", &lv_font_montserrat_16, lv_color_hex(COLOR_DESTRUCTIVE));
+  label(stop_btn, "Cancel print", &lv_font_montserrat_16, lv_color_hex(COLOR_DESTRUCTIVE));
   lv_obj_add_event_cb(stop_btn, &MiniPrintStatus::_handle_action, LV_EVENT_CLICKED, this);
 
   lv_obj_add_state(pause_btn, LV_STATE_DISABLED);
   lv_obj_add_state(stop_btn, LV_STATE_DISABLED);
+
+  // Last print: covers everything below the header. Its touches bubble to the card.
+  idle_cover = plain(cont);
+  lv_obj_set_size(idle_cover, px(CONTENT_W), px(330));
+  lv_obj_align(idle_cover, LV_ALIGN_TOP_LEFT, 0, px(44));
+  lv_obj_set_style_bg_color(idle_cover, lv_color_hex(COLOR_CARD), 0);
+  lv_obj_set_style_bg_opa(idle_cover, LV_OPA_COVER, 0);
+  lv_obj_add_flag(idle_cover, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
+  lv_obj_set_pos(label(idle_cover, "LAST PRINT", &lv_font_montserrat_12, muted), 0, px(26));
+  lv_obj_t *idle_box = plain(idle_cover);
+  lv_obj_set_size(idle_box, px(CONTENT_W), px(200));
+  lv_obj_set_pos(idle_box, 0, px(50));
+  lv_obj_set_style_radius(idle_box, px(10), 0);
+  lv_obj_set_style_bg_color(idle_box, lv_color_hex(COLOR_BG), 0);
+  lv_obj_set_style_bg_opa(idle_box, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(idle_box, 1, 0);
+  lv_obj_set_style_border_color(idle_box, lv_color_hex(COLOR_WHITE), 0);
+  lv_obj_set_style_border_opa(idle_box, LV_OPA_10, 0);
+  idle_image_box = plain(idle_box);
+  lv_obj_set_size(idle_image_box, px(120), px(120));
+  lv_obj_align(idle_image_box, LV_ALIGN_TOP_MID, 0, px(6));
+  idle_name = label(idle_box, "", &lv_font_montserrat_16, fg);
+  lv_label_set_long_mode(idle_name, LV_LABEL_LONG_DOT);
+  lv_obj_set_size(idle_name, px(340), px(22));
+  lv_obj_set_style_text_align(idle_name, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(idle_name, LV_ALIGN_TOP_MID, 0, px(132));
+  idle_result = label(idle_box, "", &lv_font_montserrat_14, muted);
+  lv_label_set_recolor(idle_result, true);
+  lv_obj_align(idle_result, LV_ALIGN_TOP_MID, 0, px(162));
+  const char *idle_names[3] = {"Duration", "Filament", "Layers"};
+  for (int i = 0; i < 3; ++i) {
+    lv_obj_t *cell = plain(idle_cover);
+    lv_obj_set_size(cell, px(CONTENT_W / 3), px(56));
+    lv_obj_set_pos(cell, px(i * CONTENT_W / 3), px(268));
+    lv_obj_align(label(cell, idle_names[i], &lv_font_montserrat_14, muted), LV_ALIGN_TOP_MID, 0, 0);
+    idle_values[i] = label(cell, "", &lv_font_montserrat_18, fg);
+    lv_obj_align(idle_values[i], LV_ALIGN_TOP_MID, 0, px(22));
+  }
+  lv_obj_add_flag(idle_cover, LV_OBJ_FLAG_HIDDEN);
   update_progress(0);
 }
 
@@ -276,6 +318,40 @@ void MiniPrintStatus::set_speed_action(std::function<void(int)> action) {
   speed_action = action;
 }
 
+void MiniPrintStatus::set_last_print(const LastPrint &last) {
+  has_last_print = true;
+  lv_label_set_text(idle_name, last.name.c_str());
+  lv_label_set_text(idle_result, fmt::format("#{:06X} {}#  \xE2\x80\xA2  {}", last.completed ? COLOR_ACCENT : COLOR_DESTRUCTIVE,
+                                             last.completed ? "Completed" : "Not completed", last.when).c_str());
+  const std::string values[3] = {last.duration, last.filament, last.layers};
+  for (int i = 0; i < 3; ++i) {
+    lv_label_set_text(idle_values[i], values[i].c_str());
+  }
+
+  lv_obj_clean(idle_image_box);
+  if (last.thumbnail.empty() || last.thumbnail_width <= 0) {
+    lv_obj_center(icon(idle_image_box, &print, 50, lv_color_hex(COLOR_MUTED)));
+  } else {
+    idle_image_source = "A:" + last.thumbnail;
+    lv_obj_t *image = lv_img_create(idle_image_box);
+    lv_img_set_src(image, idle_image_source.c_str());
+    lv_img_set_zoom(image, static_cast<uint16_t>(256 * px(120) / last.thumbnail_width));
+    lv_obj_center(image);
+  }
+  refresh_idle();
+}
+
+// Without a print in progress: the title says so and the last print takes the place of the progress.
+void MiniPrintStatus::refresh_idle() {
+  const bool idle = status != "printing" && status != "paused";
+  lv_label_set_text(title_label, idle || name.empty() ? "No active print" : name.c_str());
+  if (idle && has_last_print) {
+    lv_obj_clear_flag(idle_cover, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(idle_cover, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
 void MiniPrintStatus::handle_action(lv_event_t *event) {
   lv_obj_t *target = lv_event_get_target(event);
   if (target == speed_chip) {
@@ -351,6 +427,7 @@ void MiniPrintStatus::refresh_subtitle() {
 void MiniPrintStatus::update_status(std::string &status_str) {
   status = status_str;
   refresh_subtitle();
+  refresh_idle();
 
   const char *badge_text = "Idle";
   lv_color_t dot = lv_color_hex(COLOR_MUTED);
@@ -389,14 +466,18 @@ void MiniPrintStatus::update_status(std::string &status_str) {
 }
 
 void MiniPrintStatus::update_progress(int p) {
+  if (lv_bar_get_value(progress_bar) == p && fmt::format("{}", p) == lv_label_get_text(number_label)) {
+    return;
+  }
   lv_label_set_text(number_label, fmt::format("{}", p).c_str());
   lv_bar_set_value(progress_bar, p, LV_ANIM_OFF);
   lv_obj_update_layout(number_label);
   lv_obj_align_to(percent_label, number_label, LV_ALIGN_OUT_RIGHT_BOTTOM, px(4), px(-6));
 }
 
-void MiniPrintStatus::update_name(const std::string &name) {
-  lv_label_set_text(title_label, name.c_str());
+void MiniPrintStatus::update_name(const std::string &file_name) {
+  name = file_name;
+  refresh_idle();
 }
 
 void MiniPrintStatus::update_material(const std::string &material_str) {
@@ -427,7 +508,7 @@ void MiniPrintStatus::reset() {
   lv_label_set_text(eta_label, "...");
   lv_label_set_text(elapsed_value, "0s");
   lv_label_set_text(layer_value, "0 / 0");
-  lv_label_set_text(title_label, "No active print");
+  name.clear();
   material.clear();
   std::string idle_status = "n/a";
   update_status(idle_status);

@@ -139,9 +139,12 @@ void Config::init(std::string config_path, const std::string thumbdir) {
     }
 
     auto &ll = data[json::json_pointer(df() + "log_level")];
-    if (ll.is_null()) {
-      data[json::json_pointer(df() + "log_level")] = "debug";
+    // "debug" used to be the default and wrote to the flash memory all the time: move it to "info" once. Choosing
+    // "debug" in System afterwards is kept.
+    if (ll.is_null() || (ll == "debug" && !data.contains("log_level_info_default"))) {
+      ll = "info";
     }
+    data["log_level_info_default"] = true;
   }
   auto &rotate = data["/display_rotate"_json_pointer];
   if (rotate.is_null()) {

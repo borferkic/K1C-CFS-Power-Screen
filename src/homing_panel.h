@@ -8,6 +8,7 @@
 #include "notify_consumer.h"
 
 #include <mutex>
+#include <string>
 #include <ctime>
 
 class HomingPanel : public NotifyConsumer {
@@ -44,7 +45,6 @@ class HomingPanel : public NotifyConsumer {
   lv_obj_t *safety_cont;
   ButtonContainer home_all_btn;
   ButtonContainer y_up_btn;
-  ButtonContainer home_xy_btn;
   ButtonContainer z_down_btn;
   ButtonContainer home_z_btn;
   ButtonContainer x_down_btn;
@@ -54,8 +54,22 @@ class HomingPanel : public NotifyConsumer {
   ButtonContainer emergency_btn;
   ButtonContainer motoroff_btn;
   Selector distance_selector;
+  lv_obj_t *map;                // bed map: a touch sends the nozzle there
+  lv_obj_t *map_hint;
+  lv_obj_t *nozzle_dot;
+  lv_obj_t *center_btn;
+  lv_obj_t *front_btn;
+  lv_obj_t *position_title;
+  lv_obj_t *position_labels[3];
+  double position[3];
+  std::string homed_axes;
+  std::string print_state;
 
   void update_clock();
+  void read_state(const json &status);
+  void refresh();
+  bool map_ready();
+  void move_to(double x, double y);
 
   static void _update_clock_cb(lv_timer_t *timer) {
     HomingPanel *panel = static_cast<HomingPanel *>(timer->user_data);

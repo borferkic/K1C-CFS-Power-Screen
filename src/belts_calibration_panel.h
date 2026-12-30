@@ -45,6 +45,8 @@ class BeltsCalibrationPanel {
   lv_obj_t *excite_control;
   lv_obj_t *excite_slider;
   lv_obj_t *excite_label;
+  lv_obj_t *excite_minus;
+  lv_obj_t *excite_plus;
   lv_obj_t *excite_dd;
   lv_obj_t *graph_hint;     // placeholder while there is no graph
   lv_obj_t *calibrate_btn;
@@ -54,6 +56,7 @@ class BeltsCalibrationPanel {
   bool image_fullsized;
 
   void fit_graph();
+  void show_frequency();
   void emergency_stop();
 
   static std::vector<std::string> axes;

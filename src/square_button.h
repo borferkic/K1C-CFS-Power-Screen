@@ -5,7 +5,7 @@
 
 // Standard menu tile (Calibrations, Settings): icon tile top-left, optional status pill top-right,
 // title and subtitle bottom-left. The tile stretches to its grid cell.
-// Compact tile (half height): icon top-left, title to its right, subtitle along the bottom.
+// Compact tile (Calibrations): icon on the left, title and subtitle to its right.
 class SquareButton {
  public:
   SquareButton(lv_obj_t *parent,
@@ -34,6 +34,7 @@ class SquareButton {
   lv_obj_t *label;
   lv_obj_t *subtitle = NULL;
   lv_obj_t *pill = NULL;
+  bool compact;
   lv_color_t icon_color;
   lv_color_t text_color;
 };

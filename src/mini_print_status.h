@@ -34,9 +34,18 @@ class MiniPrintStatus {
   void update_speed(int percent);
   void reset();
 
+  // Last job of the history, shown in place of the progress while nothing is printing.
+  struct LastPrint {
+    std::string name, when, duration, filament, layers;
+    std::string thumbnail;  // path of the image, or empty
+    int thumbnail_width = 0;
+    bool completed = true;
+  };
+  void set_last_print(const LastPrint &last);
+
   void set_state_callback(std::function<void(bool)> callback);
   void set_status_callback(std::function<void(const char *, lv_color_t)> callback);
-  // "Exclude objects" chip under the subtitle: shown only when the print has labeled objects.
+  // "Exclude objects" chip under the subtitle: shown only when the print has two or more labeled objects.
   void set_exclude_available(bool available);
   void set_exclude_action(std::function<void()> action);
   // Speed preset chip under the state badge: Slow 50 %, Standard 100 %, Fast 125 %. Touching it opens a list; the
@@ -54,6 +63,7 @@ class MiniPrintStatus {
  private:
   void refresh_subtitle();
   void refresh_speed_chip();
+  void refresh_idle();
 
   lv_obj_t *cont;
   lv_obj_t *title_label;
@@ -75,6 +85,14 @@ class MiniPrintStatus {
   lv_obj_t *speed_chip;
   lv_obj_t *speed_chip_label;
   int speed_percent;
+  lv_obj_t *idle_cover;  // drawn over the progress while nothing is printing; hidden until there is a last print
+  lv_obj_t *idle_image_box;
+  lv_obj_t *idle_name;
+  lv_obj_t *idle_result;
+  lv_obj_t *idle_values[3];
+  std::string idle_image_source;
+  std::string name;
+  bool has_last_print;
 
   std::string status;
   std::string material;

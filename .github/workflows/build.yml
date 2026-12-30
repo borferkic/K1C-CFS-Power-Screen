@@ -106,10 +106,15 @@ jobs:
         VERSION="$(unzip -p artifacts/powerscreen-k1c.zip release_info.json | jq -r .version)"
         test -n "$VERSION"
         test "$VERSION" != "null"
+        # Notes of this version (release-notes/vX.Y.Z.md); Power Update shows them on the printer.
+        if ! gh api "repos/borferkic/K1C-CFS-POWER-SCREEN/contents/release-notes/${VERSION%%-*}.md?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw" > release-notes.md 2>/dev/null; then
+          echo "Nightly $VERSION" > release-notes.md
+        fi
         gh release create "$VERSION" \
           artifacts/powerscreen-k1c.tar.gz \
           artifacts/powerscreen-k1c.zip \
           --repo borferkic/K1C-CFS-POWER-SCREEN \
           --title "$VERSION" \
+          --notes-file release-notes.md \
           --prerelease \
           --target "$GITHUB_SHA"

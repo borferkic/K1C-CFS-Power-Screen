@@ -85,7 +85,6 @@ WifiPanel::WifiPanel(std::mutex &l)
   , security_label(NULL)
   , connect_btn(NULL)
   , connect_label(NULL)
-  , scan_btn(NULL)
   , forget_btn(NULL)
   , password_cont(NULL)
   , password_label(NULL)
@@ -106,10 +105,10 @@ WifiPanel::WifiPanel(std::mutex &l)
   lv_obj_t *list_title = label(list_card, "Networks", &lv_font_montserrat_16, lv_color_hex(COLOR_FG));
   lv_obj_set_pos(list_title, px(20), px(24));
   refresh_btn = lv_btn_create(list_card);
-  lv_obj_set_size(refresh_btn, px(36), px(36));
-  lv_obj_align(refresh_btn, LV_ALIGN_TOP_RIGHT, -px(14), px(14));
+  lv_obj_set_size(refresh_btn, px(100), px(44));
+  lv_obj_align(refresh_btn, LV_ALIGN_TOP_RIGHT, -px(12), px(10));
   style_action_button(refresh_btn, lv_color_hex(COLOR_SECONDARY), LV_OPA_COVER, lv_color_hex(COLOR_PRESSED), lv_color_hex(COLOR_WHITE), LV_OPA_TRANSP, 8);
-  lv_obj_t *refresh_label = label(refresh_btn, LV_SYMBOL_REFRESH, &lv_font_montserrat_16, lv_color_hex(COLOR_FG));
+  lv_obj_t *refresh_label = label(refresh_btn, LV_SYMBOL_REFRESH "  Scan", &lv_font_montserrat_16, lv_color_hex(COLOR_FG));
   lv_obj_center(refresh_label);
   lv_obj_add_event_cb(refresh_btn, &WifiPanel::_handle_action, LV_EVENT_CLICKED, this);
 
@@ -177,17 +176,9 @@ WifiPanel::WifiPanel(std::mutex &l)
   lv_obj_center(connect_label);
   lv_obj_add_event_cb(connect_btn, &WifiPanel::_handle_action, LV_EVENT_CLICKED, this);
 
-  scan_btn = lv_btn_create(cont);
-  lv_obj_set_size(scan_btn, px(280), px(56));
-  lv_obj_set_pos(scan_btn, px(444), px(316));
-  style_action_button(scan_btn, lv_color_hex(COLOR_CARD), LV_OPA_COVER, lv_color_hex(COLOR_SECONDARY), lv_color_hex(COLOR_WHITE), LV_OPA_10, 10);
-  lv_obj_t *scan_label = label(scan_btn, LV_SYMBOL_REFRESH "  Scan again", &lv_font_montserrat_16, lv_color_hex(COLOR_FG));
-  lv_obj_center(scan_label);
-  lv_obj_add_event_cb(scan_btn, &WifiPanel::_handle_action, LV_EVENT_CLICKED, this);
-
   forget_btn = lv_btn_create(cont);
   lv_obj_set_size(forget_btn, px(280), px(44));
-  lv_obj_set_pos(forget_btn, px(444), px(384));
+  lv_obj_set_pos(forget_btn, px(444), px(316));
   style_action_button(forget_btn, lv_color_hex(COLOR_CARD), LV_OPA_COVER, lv_color_hex(COLOR_SECONDARY), lv_color_hex(COLOR_DESTRUCTIVE), LV_OPA_40, 10);
   lv_obj_t *forget_label = label(forget_btn, "Forget network", &lv_font_montserrat_14, lv_color_hex(COLOR_DESTRUCTIVE));
   lv_obj_center(forget_label);
@@ -338,8 +329,7 @@ void WifiPanel::rebuild_list() {
     lv_label_set_long_mode(name, LV_LABEL_LONG_CLIP);
 
     if (connected) {
-      lv_obj_t *mark = label(row, LV_SYMBOL_OK "  Connected", &lv_font_montserrat_12, lv_color_hex(COLOR_ACCENT));
-      (void)mark;
+      label(row, LV_SYMBOL_OK, &lv_font_montserrat_16, lv_color_hex(COLOR_ACCENT));
     } else if (is_secure(network)) {
       icon(row, &ui_icon_lock, 16, lv_color_hex(COLOR_MUTED));
     }
@@ -359,6 +349,7 @@ void WifiPanel::update_status() {
     fill_bars(signal_bars, 0, lv_color_hex(COLOR_MUTED));
     badge_set(status_badge, "Not connected", lv_color_hex(COLOR_MUTED));
     lv_label_set_text(connect_label, "Connect to network");
+    lv_obj_clear_flag(connect_btn, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_state(connect_btn, LV_STATE_DISABLED);
     lv_obj_set_style_opa(connect_btn, LV_OPA_50, 0);
     lv_obj_add_flag(forget_btn, LV_OBJ_FLAG_HIDDEN);
@@ -373,6 +364,9 @@ void WifiPanel::update_status() {
     const std::string ip = KUtils::interface_ip(KUtils::get_wifi_interface());
     lv_label_set_text(ip_label, ip.c_str());
     badge_set(status_badge, "Connected", lv_color_hex(COLOR_ACCENT));
+  } else if (network.ssid == pending_ssid) {
+    lv_label_set_text(ip_label, "");
+    badge_set(status_badge, "Connecting...", lv_color_hex(COLOR_WARNING));
   } else {
     lv_label_set_text(ip_label, "");
     badge_set(status_badge, saved ? "Saved" : "Not connected", lv_color_hex(COLOR_MUTED));
@@ -390,8 +384,15 @@ void WifiPanel::update_status() {
   }
   lv_label_set_text(security_label, fmt::format("{} - {}", security, network.frequency >= 4900 ? "5 GHz" : "2.4 GHz").c_str());
 
-  lv_label_set_text(connect_label, connected ? "Connected" : (saved ? "Connect" : "Connect to network"));
+  // The badge already says "Connected": the button is only there to connect.
+  lv_label_set_text(connect_label, saved ? "Connect" : "Connect to network");
   if (connected) {
+    lv_obj_add_flag(connect_btn, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_clear_flag(connect_btn, LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_obj_set_y(forget_btn, px(connected ? 248 : 316));
+  if (network.ssid == pending_ssid) {
     lv_obj_add_state(connect_btn, LV_STATE_DISABLED);
     lv_obj_set_style_opa(connect_btn, LV_OPA_50, 0);
   } else {
@@ -435,7 +436,7 @@ void WifiPanel::handle_action(lv_event_t *e) {
   }
   lv_obj_t *button = lv_event_get_current_target(e);
 
-  if (button == scan_btn || button == refresh_btn) {
+  if (button == refresh_btn) {
     scan();
     return;
   }
@@ -452,8 +453,7 @@ void WifiPanel::handle_action(lv_event_t *e) {
     }
     const auto saved = list_networks.find(network.ssid);
     if (saved != list_networks.end()) {
-      wpa_event.send_command(fmt::format("SELECT_NETWORK {}", saved->second));
-      wpa_event.send_command("SAVE_CONFIG");
+      begin_attempt(saved->second, network.ssid, false);
     } else if (!is_secure(network)) {
       connect(NULL);
     } else {
@@ -462,6 +462,9 @@ void WifiPanel::handle_action(lv_event_t *e) {
   } else if (button == forget_btn) {
     const auto saved = list_networks.find(network.ssid);
     if (saved != list_networks.end()) {
+      if (network.ssid == pending_ssid) {
+        finish_attempt(false, NULL);
+      }
       wpa_event.send_command(fmt::format("REMOVE_NETWORK {}", saved->second));
       wpa_event.send_command("SAVE_CONFIG");
       find_current_network();
@@ -511,11 +514,19 @@ void WifiPanel::handle_wpa_event(const std::string &event) {
     update_status();
     lv_obj_add_flag(spinner, LV_OBJ_FLAG_HIDDEN);
   } else if (event.rfind("<3>CTRL-EVENT-CONNECTED", 0) == 0) {
+    std::lock_guard<std::mutex> lock(lv_lock);
     if (find_current_network()) {
-      std::lock_guard<std::mutex> lock(lv_lock);
+      if (!pending_ssid.empty() && cur_network == pending_ssid) {
+        finish_attempt(true, NULL);
+      }
       rebuild_list();
       update_status();
       lv_obj_add_flag(spinner, LV_OBJ_FLAG_HIDDEN);
+    }
+  } else if (event.rfind("<3>CTRL-EVENT-SSID-TEMP-DISABLED", 0) == 0 && event.find("reason=WRONG_KEY") != std::string::npos) {
+    std::lock_guard<std::mutex> lock(lv_lock);
+    if (!pending_id.empty() && event.find(fmt::format(" id={} ", pending_id)) != std::string::npos) {
+      finish_attempt(false, "The password is not correct.");
     }
   }
 }
@@ -540,7 +551,6 @@ void WifiPanel::handle_kb_input(lv_event_t *e)
     // add network, set password, save wpa
     connect(password);
     show_password_prompt(false);
-    lv_label_set_text(ssid_label, fmt::format("Connecting to {} ...", selected_network).c_str());
   } else if (code == LV_EVENT_CLICKED) {
     lv_obj_t *target = lv_event_get_target(e);
     if (target != kb && target != password_input && !lv_obj_has_flag(kb, LV_OBJ_FLAG_HIDDEN)) {
@@ -552,17 +562,70 @@ void WifiPanel::handle_kb_input(lv_event_t *e)
 // password == NULL connects to an open network.
 void WifiPanel::connect(const char *password) {
   std::string nid = wpa_event.send_command("ADD_NETWORK");
+  nid.erase(nid.find_last_not_of(" \r\n") + 1);
   spdlog::trace("add_nework {}", nid);
-  if (nid.length() > 0) {
-    wpa_event.send_command(fmt::format("SET_NETWORK {} ssid {:?}", nid, selected_network));
-    if (password != NULL) {
-      wpa_event.send_command(fmt::format("SET_NETWORK {} psk {:?}", nid, password));
-    } else {
-      wpa_event.send_command(fmt::format("SET_NETWORK {} key_mgmt NONE", nid));
-    }
-    wpa_event.send_command(fmt::format("ENABLE_NETWORK {}", nid));
-    wpa_event.send_command(fmt::format("SELECT_NETWORK {}", nid));
+  if (nid.empty() || nid.find_first_not_of("0123456789") != std::string::npos) {
+    confirm_dialog("Could not connect", "The Wi-Fi service did not answer.", "OK", ActionKind::Outline, []() {});
+    return;
+  }
+
+  // The scan gives the name with its special characters escaped, and P"..." is the format that decodes them. The
+  // password goes as typed: wpa_supplicant reads up to the last quote and removes no escapes.
+  wpa_event.send_command(fmt::format("SET_NETWORK {} ssid P\"{}\"", nid, selected_network));
+  std::string result;
+  if (password != NULL) {
+    result = wpa_event.send_command(fmt::format("SET_NETWORK {} psk \"{}\"", nid, password));
+  } else {
+    result = wpa_event.send_command(fmt::format("SET_NETWORK {} key_mgmt NONE", nid));
+  }
+  if (result.rfind("OK", 0) != 0) {
+    wpa_event.send_command(fmt::format("REMOVE_NETWORK {}", nid));
+    confirm_dialog("Could not connect", "A Wi-Fi password has 8 to 63 characters.", "OK", ActionKind::Outline, []() {});
+    return;
+  }
+  begin_attempt(nid, selected_network, true);
+}
+
+void WifiPanel::begin_attempt(const std::string &id, const std::string &ssid, bool is_new) {
+  finish_attempt(false, NULL);  // only one at a time
+  pending_id = id;
+  pending_ssid = ssid;
+  pending_new = is_new;
+  pending_timer = lv_timer_create([](lv_timer_t *timer) {
+    static_cast<WifiPanel*>(timer->user_data)->finish_attempt(false, "The network did not answer.");
+  }, 30000, this);
+  wpa_event.send_command(fmt::format("SELECT_NETWORK {}", id));
+  update_status();
+}
+
+// The caller holds the LVGL lock. `error` NULL ends the attempt without a notice.
+void WifiPanel::finish_attempt(bool connected, const char *error) {
+  if (pending_id.empty()) {
+    return;
+  }
+  const std::string id = pending_id;
+  const std::string ssid = pending_ssid;
+  pending_id.clear();
+  pending_ssid.clear();
+  lv_timer_del(pending_timer);
+  pending_timer = NULL;
+
+  // SELECT_NETWORK disables the other networks: enable them again, so the printer can go back to them.
+  if (!connected && pending_new) {
+    wpa_event.send_command(fmt::format("REMOVE_NETWORK {}", id));
+  }
+  wpa_event.send_command("ENABLE_NETWORK all");
+  if (connected) {
     wpa_event.send_command("SAVE_CONFIG");
+    return;
+  }
+  wpa_event.send_command("REASSOCIATE");
+  if (error != NULL) {
+    confirm_dialog("Could not connect", fmt::format("{}: {}{}", ssid, error, pending_new ? " The network was not saved." : "").c_str(), "OK",
+                   ActionKind::Outline, []() {});
+    find_current_network();
+    rebuild_list();
+    update_status();
   }
 }
 

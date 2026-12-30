@@ -48,7 +48,7 @@ PowerScreen *PowerScreen::init(std::function<void(lv_color_t, lv_color_t)> hal_i
   const std::string ll_path = conf->df() + "log_level";
   auto ll = spdlog::level::from_str(
       conf->get_json("/printers").empty() 
-      ? "debug" 
+      ? "info"
       : conf->get<std::string>(ll_path));
 
   // PowerUI has fixed colors: the accent is not selectable.
@@ -169,17 +169,27 @@ void PowerScreen::loop() {
 #if !defined(SIMULATOR)
   std::atomic_bool is_sleeping(false);
   Config *conf = Config::get_instance();
-  int32_t display_sleep = conf->get<int32_t>("/display_sleep_sec") * 1000;
+  int32_t display_sleep_sec = -1;  // -1 = never
+  uint32_t sleep_read_at = 0;
+  bool sleep_read = false;
 #endif
 
   while (1) {
     lv_lock.lock();
     lv_timer_handler();
+#if !defined(SIMULATOR)
+    // System can change it at any time.
+    if (!sleep_read || lv_tick_elaps(sleep_read_at) > 1000) {
+      display_sleep_sec = conf->get<int32_t>("/display_sleep_sec");
+      sleep_read_at = lv_tick_get();
+      sleep_read = true;
+    }
+#endif
     lv_lock.unlock();
 
 #if !defined(SIMULATOR)
-    if (display_sleep != -1) {
-      if (lv_disp_get_inactive_time(NULL) > display_sleep) {
+    if (display_sleep_sec > 0) {
+      if (lv_disp_get_inactive_time(NULL) > static_cast<uint32_t>(display_sleep_sec) * 1000) {
         if (!is_sleeping.load()) {
           spdlog::debug("putting display to sleeping");
           fbdev_blank();

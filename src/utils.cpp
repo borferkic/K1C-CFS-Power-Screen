@@ -3,6 +3,7 @@
 #include "utils.h"
 #include "config.h"
 #include "state.h"
+#include "powerui.h"
 #include "spdlog/spdlog.h"
 #include "wpa_ctrl.h"
 
@@ -246,6 +247,48 @@ namespace KUtils {
   std::string get_obj_name(const std::string &id) {
     size_t pos = id.find_last_of(' ');
     return id.substr(pos + 1);
+  }
+
+  std::string clean_file_name(const std::string &path) {
+    static const std::regex timelapse(R"(^k1_(.+)\.gcode_\d+-\d+-\d+_\d+h\d+$)");
+    static const std::regex time_suffix(R"(_(?:\d+h\d+m|\d+m\d+s)$)");
+    static const std::regex suffix(
+      R"(_(?:[^_]* )?(?:PLA|PETG|PET|ABS|ASA|TPU|PA|PC|PVA|HIPS|PPS|PP)(?:[ +\-\d][^_]*)?(?:_(?:\d+[dhms])+)?$)");
+    const size_t slash = path.find_last_of("/\\");
+    std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+    for (const char *extension : {".gcode", ".mp4", ".jpg"}) {
+      const size_t length = strlen(extension);
+      if (name.size() > length && name.compare(name.size() - length, length, extension) == 0) {
+        name.erase(name.size() - length);
+        break;
+      }
+    }
+    name = std::regex_replace(name, timelapse, "$1");
+    const std::string clean = std::regex_replace(std::regex_replace(name, suffix, ""), time_suffix, "");
+    return clean.empty() ? name : clean;
+  }
+
+  static std::string print_state() {
+    const json state = State::get_instance()->get_data("/printer_state/print_stats/state"_json_pointer);
+    return state.is_string() ? state.get<std::string>() : "";
+  }
+
+  bool is_printing() {
+    return print_state() == "printing";
+  }
+
+  bool is_print_active() {
+    const std::string state = print_state();
+    return state == "printing" || state == "paused";
+  }
+
+  bool blocked_by_print(const char *action) {
+    if (!is_print_active()) {
+      return false;
+    }
+    powerui::confirm_dialog("Printing in progress", fmt::format("{} is not available while printing.", action).c_str(),
+                            "OK", powerui::ActionKind::Outline, []() {});
+    return true;
   }
 
   std::string to_title(std::string s) {

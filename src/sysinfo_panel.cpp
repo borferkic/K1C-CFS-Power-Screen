@@ -13,6 +13,7 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <sstream>
 #include <pthread.h>
 #include <experimental/filesystem>
 #include <iterator>
@@ -67,6 +68,79 @@ std::pair<std::string, std::string> split_version(const std::string &version) {
     return {version, ""};
   }
   return {version.substr(0, dash), version.substr(dash + 1)};
+}
+
+const char *RELEASES_FILE = "/tmp/powerscreen-releases.json";  // left there by update.sh --check
+
+void replace_all(std::string &text, const std::string &from, const std::string &to) {
+  for (size_t at = 0; (at = text.find(from, at)) != std::string::npos; at += to.size()) {
+    text.replace(at, from.size(), to);
+  }
+}
+
+// Markdown of a release as plain text, with only the characters the fonts have.
+std::string plain_notes(std::string text) {
+  // [text](link) -> text
+  for (size_t mid = 0; (mid = text.find("](", mid)) != std::string::npos;) {
+    const size_t open = text.rfind('[', mid);
+    const size_t close = text.find(')', mid);
+    if (open == std::string::npos || close == std::string::npos) {
+      break;
+    }
+    text.erase(mid, close - mid + 1);
+    text.erase(open, 1);
+    mid -= 1;
+  }
+  const std::pair<const char *, const char *> replacements[] = {
+    {"\r", ""}, {"**", ""}, {"`", ""}, {"\xE2\x80\x94", "-"}, {"\xE2\x80\x93", "-"}, {"\xE2\x86\x92", "->"},
+    {"\xE2\x80\x98", "'"}, {"\xE2\x80\x99", "'"}, {"\xE2\x80\x9C", "\""}, {"\xE2\x80\x9D", "\""},
+  };
+  for (const auto &r : replacements) {
+    replace_all(text, r.first, r.second);
+  }
+  std::istringstream in(text);
+  std::string line;
+  std::string out;
+  while (std::getline(in, line) && out.size() < 3000) {
+    if (line.rfind("- ", 0) == 0 || line.rfind("* ", 0) == 0) {
+      line = "\u2022 " + line.substr(2);
+    } else {
+      line.erase(0, std::min(line.find_first_not_of("#> "), line.size()));
+    }
+    out += line + "\n";
+  }
+  std::string clean;
+  for (size_t i = 0; i < out.size(); ++i) {
+    if (static_cast<unsigned char>(out[i]) < 0x80) {
+      clean += out[i];
+    } else if (out.compare(i, 3, "\u2022") == 0) {
+      clean += "\u2022";
+      i += 2;
+    } else if (out.compare(i, 2, "\u00B0") == 0) {
+      clean += "\u00B0";
+      i += 1;
+    }
+  }
+  return clean;
+}
+
+// Notes of one release from the file of the last check ("" when it has none).
+std::string release_notes(const std::string &version) {
+  std::ifstream in(RELEASES_FILE);
+  if (!in) {
+    return "";
+  }
+  const json releases = json::parse(in, nullptr, false);
+  if (!releases.is_array()) {
+    return "";
+  }
+  for (const auto &release : releases) {
+    if (release.is_object() && release.contains("tag_name") && release["tag_name"] == version
+        && release.contains("body") && release["body"].is_string()) {
+      return plain_notes(release["body"].get<std::string>());
+    }
+  }
+  return "";
 }
 
 constexpr uint32_t CARD_BORDER = powerui::COLOR_ACCENT;
@@ -693,7 +767,7 @@ void SysInfoPanel::create_tabs() {
     lv_obj_t *v = lv_label_create(parent);
     lv_label_set_text(v, base.c_str());
     lv_label_set_long_mode(v, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(v, px(260));
+    lv_obj_set_width(v, px(224));
     lv_obj_set_style_text_color(v, lv_color_hex(powerui::COLOR_FG), LV_PART_MAIN);
     lv_obj_set_style_text_font(v, &lv_font_montserrat_40, LV_PART_MAIN);
     lv_obj_set_pos(v, px(20), px(34));
@@ -723,36 +797,54 @@ void SysInfoPanel::create_tabs() {
     return status;
   };
 
-  // Left column: printer photo and credits.
+  // Left column: what is new, or the printer photo while there are no notes to show.
   lv_obj_t *photo_card = lv_obj_create(updates_page);
   style_card(photo_card);
-  lv_obj_set_size(photo_card, px(292), px(296));
+  lv_obj_set_size(photo_card, px(292), px(416));
   lv_obj_set_pos(photo_card, px(12), px(12));
-  lv_obj_t *photo = lv_img_create(photo_card);
+  photo_box = plain(photo_card);
+  lv_obj_set_size(photo_box, LV_PCT(100), LV_PCT(100));
+  lv_obj_t *photo = lv_img_create(photo_box);
   lv_img_set_src(photo, &device);
   lv_img_set_zoom(photo, 150);
   lv_obj_align(photo, LV_ALIGN_CENTER, 0, -px(22));
-  lv_obj_t *photo_name = label(photo_card, "Creality K1C", &lv_font_montserrat_18, lv_color_hex(powerui::COLOR_FG));
+  lv_obj_t *photo_name = label(photo_box, "Creality K1C", &lv_font_montserrat_18, lv_color_hex(powerui::COLOR_FG));
   lv_obj_align(photo_name, LV_ALIGN_BOTTOM_MID, 0, -px(32));
-  lv_obj_t *photo_info = label(photo_card, "CoreXY  220 x 220 x 250 mm", &lv_font_montserrat_12, lv_color_hex(powerui::COLOR_MUTED));
+  lv_obj_t *photo_info = label(photo_box, "CoreXY  220 x 220 x 250 mm", &lv_font_montserrat_12, lv_color_hex(powerui::COLOR_MUTED));
   lv_obj_align(photo_info, LV_ALIGN_BOTTOM_MID, 0, -px(10));
 
+  notes_box = plain(photo_card);
+  lv_obj_set_size(notes_box, LV_PCT(100), LV_PCT(100));
+  lv_obj_add_flag(notes_box, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_pos(label(notes_box, "WHAT'S NEW", &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED)), px(18), px(14));
+  notes_title = label(notes_box, "", &lv_font_montserrat_20, lv_color_hex(powerui::COLOR_FG));
+  lv_obj_set_pos(notes_title, px(18), px(36));
+  lv_obj_t *notes_scroll = lv_obj_create(notes_box);
+  lv_obj_remove_style_all(notes_scroll);
+  lv_obj_set_size(notes_scroll, px(258), px(332));
+  lv_obj_set_pos(notes_scroll, px(18), px(72));
+  lv_obj_set_scroll_dir(notes_scroll, LV_DIR_VER);
+  notes_label = label(notes_scroll, "", &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_FG));
+  lv_label_set_long_mode(notes_label, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(notes_label, px(250));
+
+  // Credits.
   lv_obj_t *credits = lv_obj_create(updates_page);
   style_card(credits);
-  lv_obj_set_size(credits, px(292), px(108));
-  lv_obj_set_pos(credits, px(12), px(320));
+  lv_obj_set_size(credits, px(408), px(44));
+  lv_obj_set_pos(credits, px(316), px(320));
   lv_obj_set_parent(brand_label, credits);
   lv_obj_clear_flag(brand_label, LV_OBJ_FLAG_HIDDEN);
   lv_label_set_text(brand_label, "Developed by Boris SdK");
   lv_obj_set_style_text_font(brand_label, &lv_font_montserrat_16, LV_PART_MAIN);
-  lv_obj_align(brand_label, LV_ALIGN_CENTER, 0, -px(10));
+  lv_obj_align(brand_label, LV_ALIGN_LEFT_MID, px(20), 0);
   lv_obj_t *theme_label = label(credits, "PowerUI 2026", &lv_font_montserrat_12, lv_color_hex(powerui::COLOR_MUTED));
-  lv_obj_align(theme_label, LV_ALIGN_CENTER, 0, px(14));
+  lv_obj_align(theme_label, LV_ALIGN_RIGHT_MID, -px(18), 0);
 
   // PowerScreen card.
   lv_obj_t *card = lv_obj_create(updates_page);
   style_card(card);
-  lv_obj_set_size(card, px(408), px(226));
+  lv_obj_set_size(card, px(408), px(168));
   lv_obj_set_pos(card, px(316), px(12));
   const auto parts = split_version(installed_version());
   make_version_block(card, "POWERSCREEN", &updates_version_label, &version_suffix_label, parts.first, parts.second);
@@ -771,23 +863,30 @@ void SysInfoPanel::create_tabs() {
   lv_obj_align(channel_dd, LV_ALIGN_RIGHT_MID, 0, 0);
 
   lv_obj_set_parent(update_button, card);
-  lv_obj_set_size(update_button, px(376), px(48));
-  lv_obj_align(update_button, LV_ALIGN_BOTTOM_MID, 0, -px(16));
+  lv_obj_set_size(update_button, px(140), px(46));
+  lv_obj_align(update_button, LV_ALIGN_TOP_RIGHT, -px(16), px(40));
+  lv_label_set_text(update_button_label, "UPDATE");
+  lv_obj_set_style_text_font(update_button_label, &lv_font_montserrat_16, LV_PART_MAIN);
   lv_obj_set_style_radius(update_button, px(10), LV_PART_MAIN);
 
   // CFS Power Script card.
   lv_obj_t *script_card = lv_obj_create(updates_page);
   style_card(script_card);
-  lv_obj_set_size(script_card, px(408), px(178));
-  lv_obj_set_pos(script_card, px(316), px(250));
+  lv_obj_set_size(script_card, px(408), px(116));
+  lv_obj_set_pos(script_card, px(316), px(192));
   make_version_block(script_card, "CFS POWER SCRIPT", &script_version_label, &script_suffix_label, script_base, script_suffix);
   script_status_label = make_status(script_card, NULL);
 
-  script_button = make_update_button(script_card, "Check for updates");
+  script_button = make_update_button(script_card, "UPDATE");
   script_button_label = lv_obj_get_child(script_button, 0);
-  lv_obj_align(script_button, LV_ALIGN_BOTTOM_MID, 0, -px(16));
-  lv_obj_add_state(script_button, LV_STATE_DISABLED);
+  lv_obj_set_size(script_button, px(140), px(46));
+  lv_obj_align(script_button, LV_ALIGN_TOP_RIGHT, -px(16), px(40));
+  lv_obj_add_flag(script_button, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(script_button, &SysInfoPanel::_handle_callback, LV_EVENT_CLICKED, this);
+
+  check_button = action_button(updates_page, NULL, "Check for updates", ActionKind::Outline, 316, 376, 408, 52,
+                               &SysInfoPanel::_handle_callback, this);
+  apply_update_button();
 
   // Tab buttons on the left of the title bar.
   auto create_tab_btn = [this](const char *text, lv_coord_t x) {
@@ -829,8 +928,7 @@ void SysInfoPanel::show_tab(bool updates) {
     lv_obj_clear_state(tab_general_btn, LV_STATE_CHECKED);
     lv_obj_add_state(tab_updates_btn, LV_STATE_CHECKED);
     lv_label_set_text(updates_version_label, split_version(installed_version()).first.c_str());
-    check_for_update();
-    check_script_update();
+    check_all();
   } else {
     lv_obj_clear_flag(general_page, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(updates_page, LV_OBJ_FLAG_HIDDEN);
@@ -903,36 +1001,81 @@ std::string phase_text(const std::string &status) {
 }
 }
 
-// The PowerScreen button works like the one of the CFS Power Script: "Checking..." while it looks for a new version,
-// "UPDATE" when there is one, and "Check for updates" otherwise (a press checks again).
-void SysInfoPanel::apply_update_button(bool checking) {
-  const bool update_mode = update_available && !checking;
-  lv_label_set_text(update_button_label, checking ? "Checking..." : (update_mode ? "UPDATE" : "Check for updates"));
-  lv_obj_set_style_text_font(update_button_label, &lv_font_montserrat_16, LV_PART_MAIN);
-  lv_obj_set_style_bg_color(update_button, lv_color_hex(update_mode ? powerui::COLOR_PRIMARY : powerui::COLOR_SECONDARY),
-                            LV_PART_MAIN | LV_STATE_DEFAULT);
-  lv_obj_set_style_bg_color(update_button, lv_color_hex(update_mode ? powerui::COLOR_PRIMARY_PRESSED : powerui::COLOR_PRESSED),
-                            LV_PART_MAIN | LV_STATE_PRESSED);
-  if (checking) {
-    lv_obj_add_state(update_button, LV_STATE_DISABLED);
-  } else {
+// The UPDATE button of PowerScreen is there only when there is a new version.
+void SysInfoPanel::apply_update_button() {
+  if (update_available && !check_running) {
+    lv_obj_clear_flag(update_button, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_state(update_button, LV_STATE_DISABLED);
+  } else {
+    lv_obj_add_flag(update_button, LV_OBJ_FLAG_HIDDEN);
   }
+  refresh_check_button();
+}
+
+void SysInfoPanel::refresh_check_button() {
+  const bool checking = check_running || script_check_started != 0;
+  lv_label_set_text(lv_obj_get_child(check_button, 0), checking ? "Checking..." : "Check for updates");
+  if (checking) {
+    lv_obj_add_state(check_button, LV_STATE_DISABLED);
+  } else {
+    lv_obj_clear_state(check_button, LV_STATE_DISABLED);
+  }
+}
+
+void SysInfoPanel::check_all() {
+  check_for_update();
+  check_script_update();
+  refresh_check_button();
+}
+
+void SysInfoPanel::check_updates_if_old() {
+  if (last_check_at == 0 || lv_tick_elaps(last_check_at) > 6 * 3600 * 1000) {
+    check_all();
+  }
+}
+
+const char *SysInfoPanel::update_summary() {
+  if (update_available || script_state == 2) {
+    return "Update available";
+  }
+  if (check_running) {
+    return "Checking...";
+  }
+  if (check_result == 2 && (script_state == 1 || script_state == 5)) {
+    return "Up to date";
+  }
+  return "PowerScreen and Script";
+}
+
+void SysInfoPanel::show_notes() {
+  std::lock_guard<std::mutex> guard(notes_mutex);
+  if (notes_text.empty()) {
+    lv_obj_add_flag(notes_box, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(photo_box, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+  lv_label_set_text(notes_title, split_version(notes_version).first.c_str());
+  lv_label_set_text(notes_label, notes_text.c_str());
+  lv_obj_scroll_to_y(lv_obj_get_parent(notes_label), 0, LV_ANIM_OFF);
+  lv_obj_clear_flag(notes_box, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(photo_box, LV_OBJ_FLAG_HIDDEN);
 }
 
 void SysInfoPanel::check_for_update() {
   lv_label_set_text(update_status, "CHECKING...");
   lv_obj_set_style_text_color(update_status, lv_color_hex(powerui::COLOR_WHITE), LV_PART_MAIN);
-  apply_update_button(true);
+  last_check_at = std::max<uint32_t>(lv_tick_get(), 1);
 
   // The GitHub query takes several seconds: run it on another thread so the
   // screen does not freeze. poll_update() applies the result.
   if (check_running.exchange(true)) {
     return;
   }
+  apply_update_button();
 
   run_detached([this]() {
     int result_code = 3;
+    std::string version = installed_version();
     try {
       const fs::path script = update_script_path();
       if (fs::exists(script)) {
@@ -941,18 +1084,24 @@ void SysInfoPanel::check_for_update() {
         const std::string result(output.buf.data(), output.length);
         if (result.rfind("UPDATE_AVAILABLE:", 0) == 0) {
           result_code = 1;
+          version = result.substr(result.find(':') + 1);
+          version.erase(version.find_last_not_of(" \r\n") + 1);
         } else if (result.rfind("UP_TO_DATE:", 0) == 0) {
           result_code = 2;
         }
       } else {
         spdlog::warn("Failed to check for updates. Did not find update script.");
       }
+      const std::string notes = release_notes(version);
+      std::lock_guard<std::mutex> guard(notes_mutex);
+      notes_version = version;
+      notes_text = notes;
     } catch (const std::exception &error) {
       spdlog::warn("Failed to check for PowerScreen updates: {}", error.what());
     }
     check_result = result_code;
-    check_done = true;
     check_running = false;
+    check_done = true;
   });
 }
 
@@ -1042,7 +1191,8 @@ void SysInfoPanel::poll_update() {
       lv_obj_set_style_text_color(update_status, lv_color_hex(powerui::COLOR_DANGER), LV_PART_MAIN);
       break;
     }
-    apply_update_button(false);
+    apply_update_button();
+    show_notes();
   }
 
   if (!update_running) {
@@ -1122,8 +1272,7 @@ void SysInfoPanel::check_script_update() {
   }
   script_check_started = lv_tick_get();
   lv_label_set_text(script_status_label, "CHECKING...");
-  lv_obj_add_state(script_button, LV_STATE_DISABLED);
-  lv_label_set_text(script_button_label, "Checking...");
+  lv_obj_add_flag(script_button, LV_OBJ_FLAG_HIDDEN);
 
   // Moonraker only looks at GitHub by itself every few hours: ask it to do it now, and read the result either way
   // (if the refresh is refused, for instance during a print, the last known state is shown).
@@ -1222,19 +1371,19 @@ void SysInfoPanel::apply_script_state() {
   lv_obj_set_style_text_color(script_status_label,
                               lv_color_hex(script_state == 2 || script_state == 5 ? powerui::COLOR_ACCENT : (script_state == 3 ? powerui::COLOR_DESTRUCTIVE : powerui::COLOR_FG)),
                               LV_PART_MAIN);
-  // "UPDATE" when there is a new version; otherwise the button checks again ("Checking..." and "Updating..." wait).
-  const bool update_mode = script_state == 2 || script_state == 4;
-  const bool busy = script_state == 0 || script_state == 4;
-  lv_label_set_text(script_button_label, script_state == 0 ? "Checking..." : (update_mode ? "UPDATE" : "Check for updates"));
-  lv_obj_set_style_bg_color(script_button, lv_color_hex(update_mode ? powerui::COLOR_PRIMARY : powerui::COLOR_SECONDARY),
-                            LV_PART_MAIN | LV_STATE_DEFAULT);
-  lv_obj_set_style_bg_color(script_button, lv_color_hex(update_mode ? powerui::COLOR_PRIMARY_PRESSED : powerui::COLOR_PRESSED),
-                            LV_PART_MAIN | LV_STATE_PRESSED);
-  if (busy) {
+  // The UPDATE button is there only when there is a new version, and waits while it installs.
+  lv_label_set_text(script_button_label, script_state == 4 ? "Updating..." : "UPDATE");
+  if (script_state == 2 || script_state == 4) {
+    lv_obj_clear_flag(script_button, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(script_button, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (script_state == 4) {
     lv_obj_add_state(script_button, LV_STATE_DISABLED);
   } else {
     lv_obj_clear_state(script_button, LV_STATE_DISABLED);
   }
+  refresh_check_button();
 }
 
 void SysInfoPanel::create_update_overlay() {
@@ -1461,21 +1610,14 @@ void SysInfoPanel::handle_callback(lv_event_t *e)
       if (lv_obj_has_state(update_button, LV_STATE_DISABLED)) {
         return;
       }
-      if (update_available) {
-        spdlog::trace("update powerscreen pressed from system info");
-        start_update();
-      } else {
-        spdlog::trace("check for powerscreen updates pressed from system info");
-        check_for_update();  // manual check, like the Power Script button
-      }
+      spdlog::trace("update powerscreen pressed from system info");
+      start_update();
     } else if (btn == script_button) {
-      if (!lv_obj_has_state(script_button, LV_STATE_DISABLED)) {
-        if (script_state == 2) {
-          start_script_update();
-        } else {
-          check_script_update();  // manual check
-        }
+      if (script_state == 2) {
+        start_script_update();
       }
+    } else if (btn == check_button) {
+      check_all();
     } else if (btn == update_close_btn) {
       lv_obj_add_flag(update_overlay, LV_OBJ_FLAG_HIDDEN);
     }

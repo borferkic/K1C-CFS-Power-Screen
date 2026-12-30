@@ -164,9 +164,13 @@ void SensorContainer::update_series(int v) {
 void SensorContainer::handle_edit(lv_event_t *e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
     spdlog::trace("sensor callback this {}, {}, {}", id, fmt::ptr(this), fmt::ptr(&numpad));
-    numpad.set_callback([this](double v) {
+    Numpad::Request request;
+    request.name = id;
+    request.presets = Numpad::heater_presets(id);
+    request.can_turn_off = true;
+    request.on_value = [this](double v) {
       ws.gcode_script(fmt::format("SET_HEATER_TEMPERATURE HEATER={} TARGET={}", id, v));
-    });
-    numpad.foreground_reset();
+    };
+    numpad.open(request);
   }
 }

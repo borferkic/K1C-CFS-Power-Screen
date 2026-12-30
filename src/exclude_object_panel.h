@@ -23,8 +23,8 @@ class ExcludeObjectPanel : public NotifyConsumer {
   void foreground();
   void consume(json &j);  // notify_status_update
 
-  // Called (with the LVGL lock held) when the print gains or loses labeled objects.
-  // Called with the number of labeled objects every time it changes.
+  // Both are called with the LVGL lock held: the number of labeled objects every time it changes, and whether there is
+  // something to exclude (two or more objects: excluding the only one would print nothing).
   void set_count_callback(std::function<void(size_t)> callback) { count_cb = callback; }
   void set_availability_callback(std::function<void(bool)> callback);
 
@@ -36,7 +36,7 @@ class ExcludeObjectPanel : public NotifyConsumer {
  private:
   struct Object {
     std::string name;
-    double x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // bounding box on the bed, mm
+    std::vector<std::pair<double, double>> outline;  // on the bed, mm
     bool excluded = false;
   };
 
@@ -54,6 +54,7 @@ class ExcludeObjectPanel : public NotifyConsumer {
   bool last_available = false;
   size_t last_count = 0;
   std::vector<lv_obj_t *> exclude_buttons;
+  std::vector<std::vector<lv_point_t>> map_lines;  // points of the lines drawn on the map (LVGL does not copy them)
 
   std::vector<Object> objects;
   std::string current_object;
@@ -71,6 +72,7 @@ class ExcludeObjectPanel : public NotifyConsumer {
   void rebuild();
   void ask(int index);
   void do_exclude();
+  size_t remaining_objects() const;  // not excluded yet
   static std::string display_name(const std::string &name);
 };
 

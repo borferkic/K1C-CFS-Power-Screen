@@ -72,13 +72,13 @@ void FanPanel::consume(json &j) {
     // hack for output_pin fans
     auto fan_value = j[json::json_pointer(fmt::format("/params/0/{}/value", f.first))];
     if (!fan_value.is_null()) {
-      int v = static_cast<int>(fan_value.template get<double>() * 100);
+      int v = static_cast<int>(std::lround(fan_value.template get<double>() * 100));
       f.second->update_value(v);
     }
 
     fan_value = j[json::json_pointer(fmt::format("/params/0/{}/speed", f.first))];
     if (!fan_value.is_null()) {
-      int v = static_cast<int>(fan_value.template get<double>() * 100);
+      int v = static_cast<int>(std::lround(fan_value.template get<double>() * 100));
       f.second->update_value(v);
     }
   }
@@ -116,14 +116,8 @@ void FanPanel::create_fans(json &f) {
     const std::string &key = entry.first;
     spdlog::trace("create fan {}", key);
 
-    lv_event_cb_t fan_cb = &FanPanel::_handle_fan_update;
-    if (key == "fan") {
-      fan_cb = &FanPanel::_handle_fan_update_part_fan;
-    } else if (key.rfind("output_pin ", 0) != 0) {
-      // generic_fan, controller_fan, etc.
-      fan_cb = &FanPanel::_handle_fan_update_generic;
-    }
-    auto fptr = std::make_shared<FanControl>(fans_cont, entry.second.c_str(), 12 + index * card_step, card_height, fan_cb, this);
+    auto fptr = std::make_shared<FanControl>(fans_cont, entry.second.c_str(), 12 + index * card_step, card_height,
+                                             &FanPanel::_handle_fan_update, this);
     fans.insert({key, fptr});
     index++;
   }
@@ -225,14 +219,14 @@ void FanPanel::foreground() {
     auto fan_value = State::get_instance()
       ->get_data(json::json_pointer(fmt::format("/printer_state/{}/value", f.first)));
     if (!fan_value.is_null()) {
-      int v = static_cast<int>(fan_value.template get<double>() * 100);
+      int v = static_cast<int>(std::lround(fan_value.template get<double>() * 100));
       f.second->update_value(v);
     }
 
     fan_value = State::get_instance()
       ->get_data(json::json_pointer(fmt::format("/printer_state/{}/speed", f.first)));
     if (!fan_value.is_null()) {
-      int v = static_cast<int>(fan_value.template get<double>() * 100);
+      int v = static_cast<int>(std::lround(fan_value.template get<double>() * 100));
       f.second->update_value(v);
     }
   }
@@ -250,103 +244,26 @@ void FanPanel::update_clock() {
 }
 
 void FanPanel::handle_fan_update(lv_event_t *event) {
-  lv_obj_t *obj = lv_event_get_target(event);
-
-  if (lv_event_get_code(event) == LV_EVENT_RELEASED) {
-    double pct = 255 * (double)lv_slider_get_value(obj) / 100.0;
-
-    spdlog::trace("updating fan speed to {}", pct);
-    for (auto &f : fans) {
-      if (obj == f.second->get_slider()) {
-	std::string fan_name = KUtils::get_obj_name(f.first);
-      	spdlog::trace("update fan {}", fan_name);
-	ws.gcode_script(fmt::format(fmt::format("SET_PIN PIN={} VALUE={}", fan_name, pct)));
-	break;
-      }
+  lv_obj_t *selector = lv_event_get_target(event);
+  for (auto &f : fans) {
+    if (selector != f.second->get_selector()) {
+      continue;
     }
-  } else if (lv_event_get_code(event) == LV_EVENT_CLICKED) {
-    obj = lv_event_get_current_target(event);
-    for (auto &f : fans) {
-      if (obj == f.second->get_off()) {
-	std::string fan_name = KUtils::get_obj_name(f.first);
-      	spdlog::trace("turning off fan {}", fan_name);
-	ws.gcode_script(fmt::format("SET_PIN PIN={} VALUE=0", fan_name));
-	f.second->update_value(0);
-	break;
-      } else if (obj == f.second->get_max()) {
-	std::string fan_name = KUtils::get_obj_name(f.first);
-	spdlog::trace("turning fan to max {}", fan_name);
-	ws.gcode_script(fmt::format("SET_PIN PIN={} VALUE=255", fan_name));
-	f.second->update_value(100);
-	break;
-      }
+    const int percent = f.second->get_selected();
+    if (percent < 0) {
+      return;
     }
-  }
-}
-
-void FanPanel::handle_fan_update_part_fan(lv_event_t *event) {
-  lv_obj_t *obj = lv_event_get_target(event);
-
-  if (lv_event_get_code(event) == LV_EVENT_RELEASED) {
-    double pct = 255 * (double)lv_slider_get_value(obj) / 100.0;
-
-    spdlog::trace("updating part fan speed to {}", pct);
-    for (auto &f : fans) {
-      if (obj == f.second->get_slider()) {
-	ws.gcode_script(fmt::format(fmt::format("M106 S{}", pct)));
-	break;
-      }
+    const std::string fan_name = KUtils::get_obj_name(f.first);
+    spdlog::debug("set fan {} to {}%", f.first, percent);
+    if (f.first == "fan") {
+      ws.gcode_script(fmt::format("M106 S{}", 255 * percent / 100));
+    } else if (f.first.rfind("output_pin ", 0) == 0) {
+      ws.gcode_script(fmt::format("SET_PIN PIN={} VALUE={}", fan_name, 255 * percent / 100));
+    } else {
+      // fan_generic, controller_fan, etc.
+      ws.gcode_script(fmt::format("SET_FAN_SPEED FAN={} SPEED={}", fan_name, percent / 100.0));
     }
-
-  } else if (lv_event_get_code(event) == LV_EVENT_CLICKED) {
-    obj = lv_event_get_current_target(event);
-    
-    for (auto &f : fans) {
-      if (obj == f.second->get_off()) {
-	ws.gcode_script("M106 S0");
-	f.second->update_value(0);
-	break;
-      } else if (obj == f.second->get_max()) {
-	ws.gcode_script("M106 S255");
-	f.second->update_value(100);
-	break;
-      }
-    }
-  }
-}
-
-void FanPanel::handle_fan_update_generic(lv_event_t *event) {
-  lv_obj_t *obj = lv_event_get_target(event);
-
-  if (lv_event_get_code(event) == LV_EVENT_RELEASED) {
-    double pct = (double)lv_slider_get_value(obj) / 100.0;
-
-    spdlog::trace("updating fan speed to {}", pct);
-    for (auto &f : fans) {
-      if (obj == f.second->get_slider()) {
-	std::string fan_name = KUtils::get_obj_name(f.first);
-      	spdlog::trace("update fan {}", fan_name);
-	ws.gcode_script(fmt::format(fmt::format("SET_FAN_SPEED FAN={} SPEED={}", fan_name, pct)));
-	break;
-      }
-    }
-  } else if (lv_event_get_code(event) == LV_EVENT_CLICKED) {
-    obj = lv_event_get_current_target(event);
-
-    for (auto &f : fans) {
-      if (obj == f.second->get_off()) {
-	std::string fan_name = KUtils::get_obj_name(f.first);
-      	spdlog::trace("turning off fan {}", fan_name);
-	ws.gcode_script(fmt::format("SET_FAN_SPEED FAN={} SPEED=0", fan_name));
-	f.second->update_value(0);
-	break;
-      } else if (obj == f.second->get_max()) {
-	std::string fan_name = KUtils::get_obj_name(f.first);
-	spdlog::trace("turning fan to max {}", fan_name);
-	ws.gcode_script(fmt::format("SET_FAN_SPEED FAN={} SPEED=1", fan_name));
-	f.second->update_value(100);
-	break;
-      }
-    }
+    f.second->update_value(percent);
+    return;
   }
 }

@@ -8,8 +8,8 @@
 #include <cmath>
 #include <cstring>
 
-LV_IMG_DECLARE(load_filament_img);
-LV_IMG_DECLARE(unload_filament_img);
+LV_IMG_DECLARE(ui_filament_load_img);
+LV_IMG_DECLARE(ui_filament_unload_img);
 LV_IMG_DECLARE(resume);
 LV_IMG_DECLARE(cancel);
 
@@ -177,8 +177,8 @@ PromptPanel::PromptPanel(KWebSocketClient &websocket_client, std::mutex &lock, l
     nozzle_card = lv_obj_create(prompt_cont);
     lv_obj_add_flag(nozzle_card, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_clear_flag(nozzle_card, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(nozzle_card, lv_pct(100), powerui::px(60));
-    lv_obj_set_pos(nozzle_card, 0, powerui::px(58));
+    lv_obj_set_size(nozzle_card, lv_pct(100), powerui::px(78));
+    lv_obj_set_pos(nozzle_card, 0, powerui::px(64));
     lv_obj_set_style_bg_color(nozzle_card, lv_color_hex(powerui::COLOR_SECONDARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(nozzle_card, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_radius(nozzle_card, powerui::px(10), LV_PART_MAIN);
@@ -187,13 +187,13 @@ PromptPanel::PromptPanel(KWebSocketClient &websocket_client, std::mutex &lock, l
     nozzle_temp_label = lv_label_create(nozzle_card);
     lv_obj_set_style_text_font(nozzle_temp_label, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(nozzle_temp_label, lv_color_hex(powerui::COLOR_FG), 0);
-    lv_obj_align(nozzle_temp_label, LV_ALIGN_TOP_LEFT, powerui::px(14), powerui::px(8));
+    lv_obj_align(nozzle_temp_label, LV_ALIGN_TOP_LEFT, powerui::px(16), powerui::px(14));
     nozzle_state_label = lv_label_create(nozzle_card);
     lv_obj_set_style_text_font(nozzle_state_label, &lv_font_montserrat_14, 0);
-    lv_obj_align(nozzle_state_label, LV_ALIGN_TOP_RIGHT, -powerui::px(14), powerui::px(11));
+    lv_obj_align(nozzle_state_label, LV_ALIGN_TOP_RIGHT, -powerui::px(16), powerui::px(18));
     nozzle_bar = lv_bar_create(nozzle_card);
-    lv_obj_set_size(nozzle_bar, lv_pct(100) - 2 * powerui::px(14), powerui::px(6));
-    lv_obj_align(nozzle_bar, LV_ALIGN_BOTTOM_MID, 0, -powerui::px(8));
+    lv_obj_set_size(nozzle_bar, powerui::px(638), powerui::px(8));
+    lv_obj_align(nozzle_bar, LV_ALIGN_BOTTOM_MID, 0, -powerui::px(16));
     lv_bar_set_range(nozzle_bar, 0, 100);
     lv_obj_set_style_bg_color(nozzle_bar, lv_color_hex(0x3A3A3A), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(nozzle_bar, LV_OPA_COVER, LV_PART_MAIN);
@@ -328,7 +328,7 @@ void PromptPanel::handle_callback(lv_event_t *event) {
         // native prompt before running them so no nested RESPOND is needed.
         const char *button_text = label == NULL ? "" : lv_label_get_text(label);
         // CLOSE is recognised by its command: its label carries an icon, so the text no longer reads "CLOSE".
-        if (!strcmp(button_text, "RESUME") || !strcmp(button_text, "STOP") || !strcmp(button_text, "X") || cmd.find("action:prompt_end") != std::string::npos) {
+        if (!strcmp(button_text, "RESUME") || !strcmp(button_text, "STOP") || !strcmp(button_text, "X") || cmd == "PS_RESUME" || cmd == "PS_CANCEL" || cmd.find("action:prompt_end") != std::string::npos) {
             background();
         }
 
@@ -384,21 +384,12 @@ void PromptPanel::handle_action(const std::string &command) {
         lv_obj_set_size(footer_cont, lv_pct(100), lv_pct(100));
         set_manual_widgets_visible(manual_filament_prompt);
         if (manual_filament_prompt) {
-            static lv_coord_t manual_button_cols[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-            // Two rows: LOAD and UNLOAD above, RESUME and STOP below. CLOSE is the X button of the window.
-            static lv_coord_t manual_button_rows[] = {LV_GRID_CONTENT, LV_GRID_CONTENT, LV_GRID_TEMPLATE_LAST};
-            lv_obj_set_layout(footer_cont, LV_LAYOUT_GRID);
-            lv_obj_set_grid_dsc_array(footer_cont, manual_button_cols, manual_button_rows);
-            // The buttons sit below the nozzle card.
+            // Three numbered steps side by side below the nozzle card, and Cancel print apart from them.
+            lv_obj_set_layout(footer_cont, 0);
             lv_obj_add_flag(footer_cont, LV_OBJ_FLAG_IGNORE_LAYOUT);
-            lv_obj_set_pos(footer_cont, 0, powerui::px(130));
-            lv_obj_set_size(footer_cont, lv_pct(100), powerui::px(184));
-            // Keep the 2x2 controls inside the K1C display margins.
+            lv_obj_set_pos(footer_cont, 0, powerui::px(156));
+            lv_obj_set_size(footer_cont, lv_pct(100), powerui::px(240));
             lv_obj_set_style_pad_all(footer_cont, 0, 0);
-            // Leave a clear gap after the instruction and between both rows.
-            lv_obj_set_style_pad_top(footer_cont, 0, 0);
-            lv_obj_set_style_pad_row(footer_cont, 12, 0);
-            lv_obj_set_style_pad_column(footer_cont, 12, 0);
         } else {
             lv_obj_clear_flag(footer_cont, LV_OBJ_FLAG_IGNORE_LAYOUT);
             lv_obj_set_layout(footer_cont, LV_LAYOUT_FLEX);
@@ -414,23 +405,41 @@ void PromptPanel::handle_action(const std::string &command) {
         // remove button commands
 
         if (manual_filament_prompt) {
-            // The K1C needs extra vertical room for the second row.
+            // The whole area of the panels: everything but the side bar and the title bar.
             lv_obj_set_style_min_width(prompt_cont, 0, 0);
             lv_obj_set_style_min_height(prompt_cont, 0, 0);
-            lv_obj_set_size(prompt_cont, powerui::px(500), powerui::px(372));
+            lv_obj_set_style_max_width(prompt_cont, lv_pct(100), 0);
+            lv_obj_set_style_max_height(prompt_cont, lv_pct(100), 0);
+            lv_obj_set_size(prompt_cont, powerui::overlay_width_px(), powerui::overlay_height_px());
+            lv_obj_align(prompt_cont, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+            lv_obj_set_style_radius(prompt_cont, 0, LV_PART_MAIN);
+            lv_obj_set_style_border_width(prompt_cont, 0, LV_PART_MAIN);
+            lv_obj_set_style_pad_hor(prompt_cont, powerui::px(33), 0);
+            lv_obj_set_style_pad_ver(prompt_cont, powerui::px(20), 0);
         } else {
             lv_obj_set_style_min_height(prompt_cont, lv_pct(60), 0);
             lv_obj_set_style_min_width(prompt_cont, lv_pct(60), 0);
+            lv_obj_set_style_max_width(prompt_cont, lv_pct(75), 0);
+            lv_obj_set_style_max_height(prompt_cont, lv_pct(90), 0);
             lv_obj_set_size(prompt_cont, lv_pct(72), lv_pct(60));
+            lv_obj_center(prompt_cont);
+            lv_obj_set_style_radius(prompt_cont, 14, LV_PART_MAIN);
+            lv_obj_set_style_border_width(prompt_cont, 1, LV_PART_MAIN);
+            lv_obj_set_style_pad_all(prompt_cont, 16, 0);
         }
         lv_obj_set_height(flex, lv_pct(70));
 
         // set header here
         if (manual_filament_prompt) {
-            lv_label_set_text(header, "Manual filament change\n#A1A1A1 Select an option to continue#");
+            lv_label_set_text(header, KUtils::is_print_active()
+                                          ? "Change filament\n#A1A1A1 Print paused \xE2\x80\xA2 follow the steps#"
+                                          : "Change filament\n#A1A1A1 Follow the steps#");
             lv_obj_set_height(header, LV_SIZE_CONTENT);
+            lv_obj_set_style_text_align(header, LV_TEXT_ALIGN_LEFT, 0);
         } else {
             lv_label_set_text(header, prompt_header.c_str());
+            lv_obj_set_height(header, lv_pct(10));
+            lv_obj_set_style_text_align(header, LV_TEXT_ALIGN_CENTER, 0);
         }
     } else if (command.find("prompt_text") == 0) {
         std::string prompt_text = command.substr(12);
@@ -512,26 +521,28 @@ void PromptPanel::handle_action(const std::string &command) {
             }
         }
         if (btn) {
+            const char *step_text = NULL;  // text of the manual filament change window
             if (manual_filament_prompt) {
-                // UNLOAD and LOAD on the first row, RESUME and STOP on the second (CLOSE is hidden: the window has an X).
-                int button_column = 0;
-                int button_row = 0;
-                if (prompt_footer_button == "LOAD") {
-                    button_column = 1;
-                } else if (prompt_footer_button == "RESUME") {
-                    button_row = 1;
-                } else if (prompt_footer_button == "STOP") {
-                    button_column = 1;
-                    button_row = 1;
-                } else if (prompt_footer_button == "CLOSE") {
-                    button_row = 2;
+                // The buttons keep the names the macro gives them; here they become steps (CLOSE is hidden: the window has an X).
+                static const struct { const char *name; const char *text; const char *caption; } steps[] = {
+                    {"UNLOAD", "1 \xE2\x80\xA2 Unload", "Cuts and removes the old one"},
+                    {"LOAD", "2 \xE2\x80\xA2 Load", "Insert the new one first"},
+                    {"RESUME", "3 \xE2\x80\xA2 Resume", "Continue the print"},
+                };
+                lv_obj_set_size(btn, powerui::px(202), powerui::px(48));
+                lv_obj_set_pos(btn, powerui::px(468), powerui::px(192));
+                for (int i = 0; i < 3; i++) {
+                    if (prompt_footer_button == steps[i].name) {
+                        lv_obj_set_size(btn, powerui::px(218), powerui::px(150));
+                        lv_obj_set_pos(btn, powerui::px(i * 226), 0);
+                        step_text = steps[i].text;
+                        lv_obj_t *caption = powerui::label(footer_cont, steps[i].caption, &lv_font_montserrat_14,
+                                                           lv_color_hex(powerui::COLOR_MUTED));
+                        lv_obj_align(caption, LV_ALIGN_TOP_MID, powerui::px((i - 1) * 226), powerui::px(157));
+                    }
                 }
-                if (prompt_footer_button == "CLOSE") {
-                    lv_obj_set_grid_cell(btn, LV_GRID_ALIGN_CENTER, 0, 2, LV_GRID_ALIGN_CENTER, button_row, 1);
-                    lv_obj_set_size(btn, powerui::px(96), powerui::px(32));
-                } else {
-                    lv_obj_set_grid_cell(btn, LV_GRID_ALIGN_STRETCH, button_column, 1, LV_GRID_ALIGN_CENTER, button_row, 1);
-                    lv_obj_set_size(btn, LV_PCT(100), powerui::px(86));
+                if (prompt_footer_button == "STOP") {
+                    step_text = "Cancel print";
                 }
                 lv_obj_set_style_min_width(btn, 0, 0);
                 lv_obj_set_style_min_height(btn, 0, 0);
@@ -552,7 +563,7 @@ void PromptPanel::handle_action(const std::string &command) {
             lv_obj_t *command = lv_label_create(btn);
             lv_obj_set_size(command, 1, 1);
             lv_obj_add_flag(command, LV_OBJ_FLAG_HIDDEN);
-            lv_label_set_text(label, prompt_footer_button.c_str());
+            lv_label_set_text(label, step_text != NULL ? step_text : prompt_footer_button.c_str());
             lv_label_set_text(command, prompt_button_command.c_str());
             lv_obj_set_style_pad_all(btn, 2, 0);
             lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
@@ -560,12 +571,12 @@ void PromptPanel::handle_action(const std::string &command) {
 
             const void *button_icon = NULL;
             if (prompt_footer_button == "LOAD") {
-                button_icon = &load_filament_img;
+                button_icon = &ui_filament_load_img;
             } else if (prompt_footer_button == "UNLOAD") {
-                button_icon = &unload_filament_img;
+                button_icon = &ui_filament_unload_img;
             } else if (prompt_footer_button == "RESUME") {
                 button_icon = &resume;
-            } else if (prompt_footer_button == "STOP") {
+            } else if (prompt_footer_button == "STOP" && !manual_filament_prompt) {
                 button_icon = &cancel;
             }
             if (button_icon != NULL) {
@@ -574,9 +585,16 @@ void PromptPanel::handle_action(const std::string &command) {
                 lv_img_set_size_mode(icon, LV_IMG_SIZE_MODE_REAL);
                 const lv_img_dsc_t *icon_dsc = static_cast<const lv_img_dsc_t *>(button_icon);
                 const int icon_natural = icon_dsc->header.w > icon_dsc->header.h ? icon_dsc->header.w : icon_dsc->header.h;
-                lv_img_set_zoom(icon, 256 * 28 / (icon_natural > 0 ? icon_natural : 64));  // 28 px, like the other button icons of the theme
-                lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 10);
-                lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -10);
+                // 28 px, like the other button icons of the theme; the steps of the filament change are larger.
+                const int icon_size = !manual_filament_prompt ? 28 : prompt_footer_button == "RESUME" ? 38 : 56;
+                lv_img_set_zoom(icon, 256 * icon_size / (icon_natural > 0 ? icon_natural : 64));
+                if (manual_filament_prompt) {
+                    lv_obj_align(icon, LV_ALIGN_CENTER, 0, -powerui::px(20));
+                    lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -powerui::px(22));
+                } else {
+                    lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 10);
+                    lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -10);
+                }
             } else {
                 lv_obj_center(label);
             }
@@ -614,7 +632,7 @@ void PromptPanel::handle_action(const std::string &command) {
                 lv_obj_set_style_border_color(btn, border, LV_PART_MAIN);
                 lv_obj_set_style_border_opa(btn, border_opa, LV_PART_MAIN);
                 lv_obj_set_style_text_color(btn, main_color, LV_PART_MAIN);
-                lv_obj_set_style_text_font(label, &lv_font_montserrat_16, LV_PART_MAIN);
+                lv_obj_set_style_text_font(label, button_icon != NULL && manual_filament_prompt ? &lv_font_montserrat_20 : &lv_font_montserrat_16, LV_PART_MAIN);
                 if (manual_filament_prompt && prompt_footer_button == "CLOSE") {
                     lv_obj_set_style_bg_color(btn, lv_color_hex(powerui::COLOR_PRIMARY), LV_PART_MAIN | LV_STATE_DEFAULT);
                     lv_obj_set_style_bg_color(btn, lv_color_hex(powerui::COLOR_PRIMARY_PRESSED), LV_PART_MAIN | LV_STATE_PRESSED);

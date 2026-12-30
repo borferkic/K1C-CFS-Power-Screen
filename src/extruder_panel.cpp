@@ -142,7 +142,7 @@ ExtruderPanel::ExtruderPanel(KWebSocketClient &websocket_client,
     lv_obj_set_pos(button.get_container(), px(x), px(y));
   };
 
-  // Left rail (x 12, 140 wide, 12 px gaps): a short text-only MANUAL M600, large Load and Unload, a short Cooldown.
+  // Left rail (x 12, 140 wide, 12 px gaps): a short text-only Change filament, large Load and Unload, a short Cooldown.
   put(manual_change_btn, 12, 12, 140, 56);
   put(load_btn, 12, 76, 140, 128);
   put(unload_btn, 12, 212, 140, 128);
@@ -157,15 +157,19 @@ ExtruderPanel::ExtruderPanel(KWebSocketClient &websocket_client,
   style_button(cooldown_btn.get_container(), cooldown_btn.get_button(), ButtonKind::Outline);
   lv_obj_set_style_text_color(cooldown_btn.get_container(), lv_color_hex(powerui::COLOR_CHAMBER), LV_PART_MAIN);
 
-  // MANUAL M600 has no icon: only its label, centered.
+  // Change filament has no icon: only its label, centered.
   lv_obj_add_flag(manual_change_btn.get_button(), LV_OBJ_FLAG_HIDDEN);
-  lv_label_set_text(manual_change_btn.get_label(), "MANUAL M600");
+  lv_label_set_text(manual_change_btn.get_label(), "Change filament");
+  lv_obj_set_style_text_font(manual_change_btn.get_label(), &lv_font_montserrat_14, 0);
   lv_obj_align(manual_change_btn.get_label(), LV_ALIGN_CENTER, 0, 0);
   stack_icon(load_btn, &ui_filament_load_img, 56, lv_color_hex(powerui::COLOR_FG), 13, 23);
   stack_icon(unload_btn, &ui_filament_unload_img, 56, lv_color_hex(powerui::COLOR_FG), 23, 35);
   stack_icon(cooldown_btn, &extruder, 28, lv_color_hex(powerui::COLOR_CHAMBER), 12, 8);
   extrude_icon = stack_icon(extrude_btn, &ui_filament_extrude_img, 64, lv_color_hex(powerui::COLOR_FG), 23, 66);
   stack_icon(retract_btn, &ui_filament_retract_img, 64, lv_color_hex(powerui::COLOR_FG), 23, 66);
+  for (ButtonContainer *button : {&extrude_btn, &retract_btn}) {
+    button->set_disabled_text_color(lv_color_hex(powerui::COLOR_FG));  // the button is already dimmed
+  }
   for (ButtonContainer *button : {&load_btn, &unload_btn, &extrude_btn, &retract_btn}) {
     lv_obj_set_style_text_font(button->get_label(), &lv_font_montserrat_20, 0);
   }
@@ -364,7 +368,13 @@ void ExtruderPanel::pick_temperature(int temp) {
 }
 
 void ExtruderPanel::open_keypad() {
-  keypad.set_callback([this](double v) {
+  Numpad::Request request;
+  request.icon = &extruder;
+  request.color = lv_color_hex(powerui::COLOR_EXTRUDER);
+  request.name = "Other material";
+  request.detail = fmt::format("{} to {}\u00b0", MIN_TEMP, MAX_TEMP);
+  request.presets = {200, 220, 230, 260, 270, 280};
+  request.on_value = [this](double v) {
     if (v >= MIN_TEMP && v <= MAX_TEMP) {
       pick_temperature(static_cast<int>(v));
       return;
@@ -372,8 +382,8 @@ void ExtruderPanel::open_keypad() {
     powerui::confirm_dialog("Temperature out of range",
                             fmt::format("Enter a value between {} and {} °C.", MIN_TEMP, MAX_TEMP).c_str(),
                             "Try again", powerui::ActionKind::Primary, [this]() { open_keypad(); });
-  });
-  keypad.foreground_reset();
+  };
+  keypad.open(request);
 }
 
 void ExtruderPanel::update_length_captions() {
@@ -443,6 +453,16 @@ void ExtruderPanel::handle_callback(lv_event_t *e) {
 
     if (btn == material_btns[OTHER_IDX]) {
       open_keypad();
+    }
+
+    // Heating or moving the filament would ruin a print in progress. Paused, everything works (filament change).
+    const bool is_action = btn == heat_btn || btn == extrude_btn.get_container() || btn == retract_btn.get_container() ||
+                           btn == unload_btn.get_container() || btn == load_btn.get_container() ||
+                           btn == manual_change_btn.get_container() || btn == cooldown_btn.get_container();
+    if (is_action && KUtils::is_printing()) {
+      powerui::confirm_dialog("Printing in progress", "Pause the print first to heat, cool or move the filament.", "OK",
+                              powerui::ActionKind::Outline, []() {});
+      return;
     }
 
     if (btn == heat_btn) {

@@ -81,17 +81,19 @@ FilesExtraView::FilesExtraView(KWebSocketClient &c, std::mutex &lock, lv_obj_t *
   , primary_btn(NULL)
   , delete_btn(NULL)
 {
-  // Toolbar: summary text on the left and one square button (refresh or reset totals) on the right.
+  // Toolbar: summary text on the left and one button (refresh or Clear totals) on the right.
   toolbar = plain(left_parent);
   lv_obj_set_size(toolbar, LV_PCT(100), px(40));
   lv_obj_set_flex_flow(toolbar, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(toolbar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  stats_label = label(toolbar, "", &lv_font_montserrat_12, lv_color_hex(COLOR_MUTED));
+  stats_label = label(toolbar, "", &lv_font_montserrat_14, lv_color_hex(COLOR_MUTED));
   lv_label_set_long_mode(stats_label, LV_LABEL_LONG_CLIP);
   lv_obj_set_flex_grow(stats_label, 1);
   toolbar_btn = lv_btn_create(toolbar);
-  lv_obj_set_size(toolbar_btn, px(36), px(36));
   lv_obj_set_style_pad_all(toolbar_btn, 2, 0);
+  lv_obj_set_style_pad_column(toolbar_btn, px(8), 0);
+  lv_obj_set_flex_flow(toolbar_btn, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(toolbar_btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_bg_color(toolbar_btn, lv_color_hex(COLOR_SECONDARY), 0);
   lv_obj_set_style_bg_opa(toolbar_btn, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(toolbar_btn, lv_color_hex(COLOR_PRESSED), LV_STATE_PRESSED);
@@ -176,7 +178,7 @@ void FilesExtraView::refresh() {
       auto totals = j.find("result");
       if (totals != j.end() && totals->contains("job_totals")) {
         auto &t = (*totals)["job_totals"];
-        totals_text = fmt::format("{} prints  -  {}  -  {}", t.value("total_jobs", 0),
+        totals_text = fmt::format("{} prints \u2022 {} \u2022 {}", t.value("total_jobs", 0),
                                   format_duration(t.value("total_time", 0.0)), format_length(t.value("total_filament_used", 0.0)));
       }
       if (shown && mode == Mode::History) {
@@ -238,16 +240,18 @@ void FilesExtraView::refresh() {
 
 void FilesExtraView::rebuild_toolbar() {
   lv_obj_clean(toolbar_btn);
+  lv_obj_set_size(toolbar_btn, px(mode == Mode::History ? 100 : 48), px(40));
   if (mode == Mode::History) {
     lv_label_set_text(stats_label, totals_text.c_str());
     lv_obj_set_style_text_color(stats_label, lv_color_hex(COLOR_FG), 0);
-    lv_obj_center(icon(toolbar_btn, &ui_icon_trash, 18, lv_color_hex(COLOR_DESTRUCTIVE)));
+    icon(toolbar_btn, &ui_icon_trash, 18, lv_color_hex(COLOR_DESTRUCTIVE));
+    label(toolbar_btn, "Clear", &lv_font_montserrat_14, lv_color_hex(COLOR_DESTRUCTIVE));
   } else {
     double total = 0;
     for (auto &v : videos) {
       total += v.size;
     }
-    lv_label_set_text(stats_label, fmt::format("{} videos  -  {}", videos.size(), format_size(total)).c_str());
+    lv_label_set_text(stats_label, fmt::format("{} videos \u2022 {}", videos.size(), format_size(total)).c_str());
     lv_obj_set_style_text_color(stats_label, lv_color_hex(COLOR_MUTED), 0);
     lv_obj_t *l = lv_label_create(toolbar_btn);
     lv_label_set_text(l, LV_SYMBOL_REFRESH);
@@ -321,8 +325,8 @@ void FilesExtraView::rebuild_list() {
       const HistoryJob &h = jobs[i];
       lv_color_t dot = lv_color_hex(h.status == "completed" ? COLOR_ACCENT
                                     : h.status == "in_progress" ? COLOR_WARNING : COLOR_DESTRUCTIVE);
-      add_row(strip_ext(base_name(h.filename)).c_str(),
-              fmt::format("{}  -  {}", format_time(h.start), format_duration(h.duration)), false, dot, (int)i == selected, (int)i);
+      add_row(KUtils::clean_file_name(h.filename).c_str(),
+              fmt::format("{} \u2022 {}", format_time(h.start), format_duration(h.duration)), false, dot, (int)i == selected, (int)i);
     }
   } else {
     if (videos.empty()) {
@@ -331,7 +335,7 @@ void FilesExtraView::rebuild_list() {
     }
     for (size_t i = 0; i < videos.size(); i++) {
       const Video &v = videos[i];
-      add_row(base_name(v.path).c_str(), fmt::format("{}  -  {}", format_time(v.modified), format_size(v.size)), true,
+      add_row(KUtils::clean_file_name(v.path).c_str(), fmt::format("{} \u2022 {}", format_time(v.modified), format_size(v.size)), true,
               lv_color_hex(COLOR_MUTED), (int)i == selected, (int)i);
     }
   }
@@ -405,15 +409,16 @@ void FilesExtraView::rebuild_detail() {
     const HistoryJob &h = jobs[selected];
     lv_obj_t *title = label(detail, strip_ext(base_name(h.filename)).c_str(), &lv_font_montserrat_16, lv_color_hex(COLOR_FG));
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(title, px(260));
-    lv_obj_set_pos(title, px(16), px(176));
+    lv_obj_set_size(title, px(260), px(40));  // two lines
+    lv_obj_set_pos(title, px(16), px(172));
     const bool ok = h.status == "completed";
     std::string status = h.status;
     if (!status.empty()) {
       status[0] = static_cast<char>(std::toupper(status[0]));
     }
-    lv_obj_t *b = badge(detail, status.c_str(), lv_color_hex(ok ? COLOR_ACCENT : h.status == "in_progress" ? COLOR_WARNING : COLOR_DESTRUCTIVE));
-    lv_obj_set_pos(b, px(16), px(202));
+    lv_obj_t *b = label(detail, ("\u2022 " + status).c_str(), &lv_font_montserrat_14,
+                        lv_color_hex(ok ? COLOR_ACCENT : h.status == "in_progress" ? COLOR_WARNING : COLOR_DESTRUCTIVE));
+    lv_obj_set_pos(b, px(16), px(214));
     add_info_row(236, "Started", format_time(h.start));
     add_info_row(270, "Duration", format_duration(h.duration));
     add_info_row(304, "Filament", h.weight_g > 0 ? fmt::format("{:.0f} g", h.weight_g) : fmt::format("{:.1f} m", h.filament_mm / 1000.0));
@@ -434,18 +439,18 @@ void FilesExtraView::rebuild_detail() {
     }
   } else {
     const Video &v = videos[selected];
-    lv_obj_t *title = label(detail, base_name(v.path).c_str(), &lv_font_montserrat_16, lv_color_hex(COLOR_FG));
+    lv_obj_t *title = label(detail, KUtils::clean_file_name(v.path).c_str(), &lv_font_montserrat_16, lv_color_hex(COLOR_FG));
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(title, px(260));
-    lv_obj_set_pos(title, px(16), px(176));
+    lv_obj_set_size(title, px(260), px(40));  // two lines
+    lv_obj_set_pos(title, px(16), px(172));
     lv_obj_t *sub = label(detail, fmt::format("Created {}", format_time(v.modified)).c_str(), &lv_font_montserrat_12, lv_color_hex(COLOR_MUTED));
-    lv_obj_set_pos(sub, px(16), px(200));
-    add_info_row(224, "Size", format_size(v.size));
+    lv_obj_set_pos(sub, px(16), px(215));
+    add_info_row(236, "Size", format_size(v.size));
     lv_obj_t *note = label(detail, "The screen cannot play videos. Open the file from Fluidd or copy it with USB.",
                            &lv_font_montserrat_12, lv_color_hex(COLOR_MUTED));
     lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(note, px(260));
-    lv_obj_set_pos(note, px(16), px(268));
+    lv_obj_set_pos(note, px(16), px(282));
     primary_btn = action_button(detail, &sd_img, "Copy to USB", ActionKind::Outline, 16, 348, 196, 52, &FilesExtraView::_action_clicked, this);
     delete_btn = action_button(detail, &ui_icon_trash, "", ActionKind::Destructive, 224, 348, 52, 52, &FilesExtraView::_action_clicked, this);
     lv_obj_set_style_pad_column(delete_btn, 0, 0);

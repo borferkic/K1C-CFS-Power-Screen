@@ -38,15 +38,21 @@ class LimitsPanel : public NotifyConsumer {
     lv_obj_t *max_label = NULL;
     lv_obj_t *default_label = NULL;
     lv_obj_t *reset = NULL;
+    lv_obj_t *minus = NULL;
+    lv_obj_t *plus = NULL;
     std::string unit;
+    std::string parameter;  // of SET_VELOCITY_LIMIT
+    int lowest = 1;         // lower values make the printer unusable
+    int step = 1;
+    int current = 0;
 
     lv_obj_t *get_slider() { return slider; }
     lv_obj_t *get_off() { return reset; }
-    void set_range(int min_range, int max_range);
+    void set_max(int max_range);
     void set_default(int v);
     void update_value(int v);
   };
-  LimitCard create_card(int x, int y, const char *name, const char *unit, int max_range);
+  LimitCard create_card(int x, int y, const char *name, const char *unit, const char *parameter, int max_range, int lowest, int step);
   static void _handle_value_changed(lv_event_t *event);
 
   LimitCard velocity;

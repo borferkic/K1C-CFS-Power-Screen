@@ -207,12 +207,12 @@ InputShaperPanel::InputShaperPanel(KWebSocketClient &c, std::mutex &l)
 
   lv_obj_remove_style_all(switch_cont);
   lv_obj_clear_flag(switch_cont, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_size(switch_cont, px(190), px(54));
-  lv_obj_set_pos(switch_cont, px(20), px(12));
+  lv_obj_set_size(switch_cont, px(200), px(68));
+  lv_obj_set_pos(switch_cont, px(20), px(5));
   lv_obj_set_flex_flow(switch_cont, LV_FLEX_FLOW_ROW_WRAP);
   lv_obj_set_flex_align(switch_cont, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(switch_cont, px(12), 0);
-  lv_obj_set_style_pad_row(switch_cont, px(4), 0);
+  lv_obj_set_style_pad_row(switch_cont, px(2), 0);
   lv_label_set_text(graph_switch_label, "Graphs");
   lv_obj_set_width(graph_switch_label, LV_SIZE_CONTENT);
   lv_obj_set_style_text_font(graph_switch_label, &lv_font_montserrat_16, 0);
@@ -221,13 +221,13 @@ InputShaperPanel::InputShaperPanel(KWebSocketClient &c, std::mutex &l)
   lv_obj_clear_state(graph_switch, LV_STATE_CHECKED);
   lv_obj_t *note = label(switch_cont, "Needs an accelerometer. Save restarts Klipper", &lv_font_montserrat_12, lv_color_hex(COLOR_MUTED));
   lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
-  lv_obj_set_width(note, px(190));
+  lv_obj_set_width(note, px(200));
 
   calibrate_btn = action_button(button_cont, &ui_icon_play, "Calibrate", ActionKind::Primary, 230, 12, 190, 54,
 				&InputShaperPanel::_handle_callback, this);
   save_btn = action_button(button_cont, &ui_icon_save, "Save", ActionKind::Outline, 430, 12, 140, 54,
 			   &InputShaperPanel::_handle_callback, this);
-  stop_btn = action_button(button_cont, &ui_icon_estop, "Stop", ActionKind::Destructive, 580, 12, 120, 54,
+  stop_btn = action_button(button_cont, &ui_icon_estop, "E-Stop", ActionKind::Destructive, 580, 12, 120, 54,
 			   &InputShaperPanel::_handle_callback, this);
 
   // TODO: show only register when issuing macros inputshaper cares about, then unregister after.
@@ -287,6 +287,9 @@ void InputShaperPanel::foreground() {
 void InputShaperPanel::handle_callback(lv_event_t *event) {
   lv_obj_t *btn = lv_event_get_current_target(event);
   if (btn == calibrate_btn) {
+    if (KUtils::blocked_by_print("Input Shaper")) {
+      return;
+    }
     bool x_requested = lv_obj_has_state(x_switch, LV_STATE_CHECKED);
     bool y_requested = lv_obj_has_state(y_switch, LV_STATE_CHECKED);
 
@@ -328,6 +331,9 @@ void InputShaperPanel::handle_callback(lv_event_t *event) {
     // ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=X NAME=x\nM400\nTEST_RESONANCES AXIS=Y NAME=y\nM400"));
 
   } else if (btn == save_btn) {
+    if (KUtils::blocked_by_print("Saving (it restarts Klipper)")) {
+      return;
+    }
     double xhz = (double)lv_slider_get_value(xslider) / 10.0;
     double yhz = (double)lv_slider_get_value(yslider) / 10.0;
 

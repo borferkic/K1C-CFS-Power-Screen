@@ -12,6 +12,8 @@
 #include <mutex>
 #include <ctime>
 #include <functional>
+#include <ctime>
+#include <functional>
 #include <map>
 #include <string>
 
@@ -26,12 +28,15 @@ class PrintStatusPanel : public NotifyConsumer {
   void populate();
   void foreground();
   void background();
+  // "Done" of a finished print: leaves this screen and shows Home.
   void set_back_home_callback(const std::function<void()> &callback);
+  // "Print again" of a finished print: receives the path of the file.
+  void set_print_again_action(std::function<void(const std::string &)> action) { print_again_action = action; }
 
   void handle_metadata(const std::string &gcode_file, json &j);
   void handle_callback(lv_event_t *event);
   void handle_action(lv_event_t *event);
-  // "Exclude objects" button: enabled only when the print has two or more labeled objects.
+  // "Objects" button: shown only when the print has two or more labeled objects.
   void set_exclude_action(std::function<void()> action) { exclude_action = action; }
   void set_exclude_count(size_t count);
   void update_status_label(const std::string &status);
@@ -53,8 +58,6 @@ class PrintStatusPanel : public NotifyConsumer {
   }
 
   void consume(json &j);
-  void update_time_progress(uint32_t time_passed);
-  void update_flow_rate(double filament_used);
   void update_layers(json &info);
   int max_layer(json &info);
   int current_layer(json &info);
@@ -75,7 +78,33 @@ class PrintStatusPanel : public NotifyConsumer {
   lv_obj_t *act_tune = NULL;
   lv_obj_t *act_exclude = NULL;
   lv_obj_t *act_estop = NULL;
+  // Finished print.
+  lv_obj_t *act_again = NULL;
+  lv_obj_t *act_done = NULL;
+  lv_obj_t *motion_card = NULL;
+  lv_obj_t *summary_card = NULL;
+  lv_obj_t *filament_value = NULL;
+  lv_obj_t *z_used_value = NULL;
+  lv_obj_t *progress_title = NULL;
+  lv_obj_t *elapsed_name = NULL;
+  lv_obj_t *remaining_name = NULL;
+  lv_obj_t *end_label = NULL;      // next to the remaining time: "ends 00:14"
+  lv_obj_t *started_label = NULL;  // while preparing: "Started 2m 10s ago"
   std::function<void()> exclude_action;
+  std::function<void(const std::string &)> print_again_action;
+  std::string job_file;       // path of the file being printed, or of the last one printed
+  bool job_active = false;    // printing or paused
+  bool has_objects = false;   // two or more labeled objects
+  int layout_key = -1;        // what apply_layout() drew last
+  std::time_t finished_at = 0;
+  std::string shown_status;
+  // Reads the print from the shared state and updates the progress, the times and the layout. Needs lv_lock.
+  void refresh_job();
+  void apply_layout(bool preparing, bool complete);
+  void update_temperatures();
+  void update_fans();
+  void request_last_job();
+  void handle_last_job(json &job);
   void update_pause_resume(bool paused);
   bool prompt_enabled();
   // Asks "Cancel the print?" with the PowerUI confirmation card; the print is cancelled only if it is confirmed.
@@ -117,16 +146,9 @@ class PrintStatusPanel : public NotifyConsumer {
   ImageLabel time_left;
   /* ImageLabel fan2; */
 
-  /* json &metadata; */
   uint32_t estimated_time_s;
 
-  // flow rate
-  std::time_t flow_ts;
-  double last_filament_used;
   double filament_diameter;
-  double flow;
-  int extruder_target;
-  int heater_bed_target;
   json current_file;
 
   std::map<std::string, int> fan_speeds;

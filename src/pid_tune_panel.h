@@ -41,6 +41,7 @@ class PidTunePanel : public NotifyConsumer {
 
   void build_card(HeaterCard &card, int x, const char *title, const lv_img_dsc_t *icon_src, lv_color_t icon_color,
                   const std::vector<int> &options, int default_option);
+  void refresh_start(HeaterCard &c);
   void set_printing(bool printing);
   void set_tuning(bool tuning);
   void start_tune(HeaterCard &card);

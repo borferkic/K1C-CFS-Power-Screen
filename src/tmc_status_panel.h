@@ -27,6 +27,7 @@ class TmcStatusPanel : public NotifyConsumer {
   lv_obj_t *cont;
   lv_obj_t *top;
   lv_obj_t *toggle;
+  lv_obj_t *hint;  // what the screen shows, while there are no motors on it
   std::map<std::string, std::shared_ptr<TmcStatusContainer>> metrics;
 };
 

@@ -161,31 +161,16 @@ void ExcludeObjectPanel::merge(const json &status) {
     for (const auto &o : status["objects"]) {
       Object ob;
       ob.name = o.value("name", std::string());
-      bool have_box = false;
       if (o.contains("polygon") && o["polygon"].is_array()) {
         for (const auto &pt : o["polygon"]) {
-          if (!pt.is_array() || pt.size() < 2 || !pt[0].is_number() || !pt[1].is_number()) {
-            continue;
-          }
-          const double x = pt[0].get<double>(), y = pt[1].get<double>();
-          if (!have_box) {
-            ob.x0 = ob.x1 = x;
-            ob.y0 = ob.y1 = y;
-            have_box = true;
-          } else {
-            ob.x0 = std::min(ob.x0, x);
-            ob.x1 = std::max(ob.x1, x);
-            ob.y0 = std::min(ob.y0, y);
-            ob.y1 = std::max(ob.y1, y);
+          if (pt.is_array() && pt.size() >= 2 && pt[0].is_number() && pt[1].is_number()) {
+            ob.outline.push_back({pt[0].get<double>(), pt[1].get<double>()});
           }
         }
       }
-      if (!have_box && o.contains("center") && o["center"].is_array() && o["center"].size() >= 2) {
+      if (ob.outline.empty() && o.contains("center") && o["center"].is_array() && o["center"].size() >= 2) {
         const double cx = o["center"][0].get<double>(), cy = o["center"][1].get<double>();
-        ob.x0 = cx - 4;
-        ob.x1 = cx + 4;
-        ob.y0 = cy - 4;
-        ob.y1 = cy + 4;
+        ob.outline = {{cx - 4, cy - 4}, {cx + 4, cy - 4}, {cx + 4, cy + 4}, {cx - 4, cy + 4}};
       }
       for (const auto &old : objects) {
         if (old.name == ob.name) {
@@ -244,7 +229,7 @@ void ExcludeObjectPanel::update_availability() {
       count_cb(last_count);
     }
   }
-  const bool available = !objects.empty();
+  const bool available = objects.size() >= 2;
   if (available != last_available) {
     last_available = available;
     if (availability_cb) {
@@ -290,12 +275,16 @@ void ExcludeObjectPanel::rebuild() {
   lv_obj_clean(list);
   lv_obj_clean(map);
   exclude_buttons.clear();
+  map_lines.clear();
 
   if (objects.empty()) {
     lv_obj_clear_flag(empty, LV_OBJ_FLAG_HIDDEN);
     return;
   }
   lv_obj_add_flag(empty, LV_OBJ_FLAG_HIDDEN);
+
+  // The last object left cannot be excluded: that would be a print of nothing.
+  const bool can_exclude = remaining_objects() >= 2;
 
   // ---- Rows.
   for (size_t i = 0; i < objects.size(); ++i) {
@@ -339,10 +328,11 @@ void ExcludeObjectPanel::rebuild() {
     lv_obj_set_style_bg_color(btn, lv_color_hex(COLOR_DESTRUCTIVE_BG), LV_PART_MAIN | LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_PRESSED);
     lv_obj_t *btn_label = label(btn, ob.excluded ? "Excluded" : "Exclude", &lv_font_montserrat_14,
-                                lv_color_hex(ob.excluded ? COLOR_MUTED : COLOR_DESTRUCTIVE));
+                                lv_color_hex(COLOR_DESTRUCTIVE));
     lv_obj_center(btn_label);
-    if (ob.excluded) {
+    if (ob.excluded || !can_exclude) {
       lv_obj_add_state(btn, LV_STATE_DISABLED);
+      lv_obj_set_style_text_color(btn_label, lv_color_hex(COLOR_MUTED), 0);
       lv_obj_set_style_border_color(btn, lv_color_hex(COLOR_WHITE), LV_PART_MAIN);
       lv_obj_set_style_border_opa(btn, LV_OPA_10, LV_PART_MAIN);
     }
@@ -350,47 +340,52 @@ void ExcludeObjectPanel::rebuild() {
     exclude_buttons.push_back(btn);
   }
 
-  // ---- Bed map: the bounding box of each object, scaled to the bed (Y points up on the bed, down on the screen).
+  // ---- Bed map: the outline Klipper gives for each object, scaled to the bed (Y points up on the bed, down on the
+  // screen).
   const double bed_w = std::max(1.0, bed_max_x - bed_min_x);
   const double bed_h = std::max(1.0, bed_max_y - bed_min_y);
   const double area_w = px(MAP_W - 2 * MAP_PAD), area_h = px(MAP_H - 2 * MAP_PAD);
   const double scale = std::min(area_w / bed_w, area_h / bed_h);
   const double off_x = px(MAP_PAD) + (area_w - bed_w * scale) / 2;
   const double off_y = px(MAP_PAD) + (area_h - bed_h * scale) / 2;
-  const lv_coord_t min_side = px(22);
+  map_lines.reserve(objects.size());
   for (size_t i = 0; i < objects.size(); ++i) {
     const Object &ob = objects[i];
-    lv_coord_t w = std::max<lv_coord_t>(min_side, (lv_coord_t)((ob.x1 - ob.x0) * scale));
-    lv_coord_t h = std::max<lv_coord_t>(min_side, (lv_coord_t)((ob.y1 - ob.y0) * scale));
-    lv_coord_t x = (lv_coord_t)(off_x + (ob.x0 - bed_min_x) * scale);
-    lv_coord_t y = (lv_coord_t)(off_y + (bed_max_y - ob.y1) * scale);
-    lv_obj_t *r = lv_obj_create(map);
-    lv_obj_remove_style_all(r);
-    lv_obj_clear_flag(r, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(r, w, h);
-    lv_obj_set_pos(r, x, y);
-    lv_obj_set_style_radius(r, px(8), 0);
-    lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(r, ob.name == current_object && !ob.excluded ? 2 : 1, 0);
-    uint32_t tone;
-    if (ob.excluded) {
-      lv_obj_set_style_bg_color(r, lv_color_hex(COLOR_DESTRUCTIVE_BG), 0);
-      lv_obj_set_style_border_color(r, lv_color_hex(COLOR_DESTRUCTIVE), 0);
-      lv_obj_set_style_border_opa(r, LV_OPA_70, 0);
-      tone = COLOR_DESTRUCTIVE;
-    } else {
-      lv_obj_set_style_bg_color(r, lv_color_hex(COLOR_ACCENT_BG), 0);
-      lv_obj_set_style_border_color(r, lv_color_hex(COLOR_ACCENT), 0);
-      lv_obj_set_style_border_opa(r, ob.name == current_object ? LV_OPA_COVER : LV_OPA_60, 0);
-      tone = COLOR_ACCENT;
+    if (ob.outline.empty()) {
+      continue;
     }
-    lv_obj_t *n = label(r, std::to_string(i + 1).c_str(), &lv_font_montserrat_14, lv_color_hex(tone));
-    lv_obj_center(n);
+    std::vector<lv_point_t> points;
+    lv_coord_t left = LV_COORD_MAX, right = 0, top = LV_COORD_MAX, bottom = 0;
+    for (const auto &pt : ob.outline) {
+      const lv_point_t p = {(lv_coord_t)std::lround(off_x + (pt.first - bed_min_x) * scale),
+                            (lv_coord_t)std::lround(off_y + (bed_max_y - pt.second) * scale)};
+      left = std::min(left, p.x);
+      right = std::max(right, p.x);
+      top = std::min(top, p.y);
+      bottom = std::max(bottom, p.y);
+      points.push_back(p);
+    }
+    points.push_back(points.front());  // close the shape
+    map_lines.push_back(points);
+
+    const lv_color_t tone = lv_color_hex(ob.excluded ? COLOR_DESTRUCTIVE : COLOR_ACCENT);
+    lv_obj_t *line = lv_line_create(map);
+    lv_line_set_points(line, map_lines.back().data(), map_lines.back().size());
+    lv_obj_set_style_line_color(line, tone, 0);
+    lv_obj_set_style_line_width(line, ob.name == current_object && !ob.excluded ? 3 : 2, 0);
+    lv_obj_set_style_line_rounded(line, true, 0);
+    lv_obj_t *n = label(map, std::to_string(i + 1).c_str(), &lv_font_montserrat_14, tone);
+    lv_obj_update_layout(n);
+    lv_obj_set_pos(n, (left + right - lv_obj_get_width(n)) / 2, (top + bottom - lv_obj_get_height(n)) / 2);
   }
 }
 
+size_t ExcludeObjectPanel::remaining_objects() const {
+  return std::count_if(objects.begin(), objects.end(), [](const Object &ob) { return !ob.excluded; });
+}
+
 void ExcludeObjectPanel::ask(int index) {
-  if (index < 0 || index >= (int)objects.size() || objects[index].excluded) {
+  if (index < 0 || index >= (int)objects.size() || objects[index].excluded || remaining_objects() < 2) {
     return;
   }
   pending = index;

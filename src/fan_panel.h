@@ -4,7 +4,6 @@
 #include "lvgl/lvgl.h"
 #include "websocket_client.h"
 #include "notify_consumer.h"
-#include "slider_container.h"
 #include "fan_control.h"
 #include "button_container.h"
 
@@ -27,23 +26,11 @@ class FanPanel : public NotifyConsumer {
   void foreground();
   void update_clock();
   void handle_fan_update(lv_event_t *event);
-  void handle_fan_update_part_fan(lv_event_t *event);
-  void handle_fan_update_generic(lv_event_t *event);
   void handle_target_selected(lv_event_t *event);
 
   static void _handle_fan_update(lv_event_t *event) {
     FanPanel *panel = (FanPanel*)event->user_data;
     panel->handle_fan_update(event);
-  };
-
-  static void _handle_fan_update_part_fan(lv_event_t *event) {
-    FanPanel *panel = (FanPanel*)event->user_data;
-    panel->handle_fan_update_part_fan(event);
-  };
-  
-  static void _handle_fan_update_generic(lv_event_t *event) {
-    FanPanel *panel = (FanPanel*)event->user_data;
-    panel->handle_fan_update_generic(event);
   };
 
   static void _handle_target_selected(lv_event_t *event) {

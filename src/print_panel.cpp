@@ -141,7 +141,7 @@ PrintPanel::PrintPanel(KWebSocketClient &websocket, std::mutex &lock, PrintStatu
 
   lv_obj_t *sort_buttons[] = {refresh_btn, modified_sort_btn, az_sort_btn, select_btn};
   for (lv_obj_t *sort_button : sort_buttons) {
-    lv_obj_set_size(sort_button, sort_button == refresh_btn ? powerui::px(36) : (sort_button == modified_sort_btn ? powerui::px(112) : powerui::px(70)), powerui::px(36));
+    lv_obj_set_size(sort_button, sort_button == refresh_btn ? powerui::px(36) : (sort_button == modified_sort_btn ? powerui::px(92) : powerui::px(64)), powerui::px(40));
     lv_obj_set_style_pad_all(sort_button, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(sort_button, lv_color_hex(powerui::COLOR_FG), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_color(sort_button, lv_color_hex(powerui::COLOR_SECONDARY), LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -151,9 +151,10 @@ PrintPanel::PrintPanel(KWebSocketClient &websocket, std::mutex &lock, PrintStatu
     lv_obj_set_style_bg_opa(sort_button, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_PRESSED);
     lv_obj_set_style_border_width(sort_button, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_radius(sort_button, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(sort_button, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
   }
 
-  lv_obj_set_size(select_btn, powerui::px(88), powerui::px(40));
+  lv_obj_set_size(select_btn, powerui::px(78), powerui::px(40));
 
   // Refresh stands out: larger, with a green outline and icon.
   lv_obj_set_size(refresh_btn, powerui::px(48), powerui::px(40));
@@ -300,6 +301,11 @@ PrintPanel::PrintPanel(KWebSocketClient &websocket, std::mutex &lock, PrintStatu
                             LV_PART_MAIN | LV_STATE_DEFAULT);
   lv_obj_set_style_bg_color(print_btn.get_container(), file_button_green_pressed,
                             LV_PART_MAIN | LV_STATE_PRESSED);
+
+  detail_hint = powerui::empty_state(file_view, &ui_icon_folder, "No file selected", "Select a file to see its details.");
+  lv_obj_add_flag(detail_hint, LV_OBJ_FLAG_IGNORE_LAYOUT);
+  lv_obj_align(detail_hint, LV_ALIGN_TOP_MID, 0, powerui::px(80));
+  set_detail_visible(false);
 
   // Confirmation dialog shown after selecting Delete.
   lv_obj_add_flag(delete_confirm_cont, LV_OBJ_FLAG_IGNORE_LAYOUT);
@@ -472,6 +478,35 @@ void PrintPanel::populate_files(json &j) {
 
 void PrintPanel::consume(json &j) {
   (void)j;
+  if (KUtils::is_print_active() != print_blocked) {
+    std::lock_guard<std::mutex> lock(lv_lock);
+    refresh_print_button();
+    refresh_select_ui();
+  }
+}
+
+void PrintPanel::refresh_print_button() {
+  print_blocked = KUtils::is_print_active();
+  lv_obj_t *button = print_btn.get_container();
+  lv_obj_set_style_bg_color(button, lv_color_hex(print_blocked ? powerui::COLOR_SECONDARY : powerui::COLOR_PRIMARY),
+                            LV_PART_MAIN | LV_STATE_DEFAULT);
+  lv_obj_set_style_bg_color(button, lv_color_hex(print_blocked ? powerui::COLOR_PRESSED : powerui::COLOR_PRIMARY_PRESSED),
+                            LV_PART_MAIN | LV_STATE_PRESSED);
+  lv_obj_set_style_text_color(print_btn.get_label(),
+                              lv_color_hex(print_blocked ? powerui::COLOR_MUTED : powerui::COLOR_WHITE), LV_PART_MAIN);
+}
+
+void PrintPanel::set_detail_visible(bool visible) {
+  auto show = [](lv_obj_t *obj, bool on) {
+    if (on) {
+      lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    } else {
+      lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    }
+  };
+  show(file_panel.get_container(), visible);
+  show(action_row, visible);
+  show(detail_hint, !visible);
 }
 
 void PrintPanel::subscribe() {
@@ -516,6 +551,7 @@ void PrintPanel::foreground() {
 		pstat_state.is_null() ? "nil" : pstat_state.template get<std::string>());
     
   lv_obj_move_foreground(files_cont);
+  refresh_print_button();
   if (view_mode >= 2 && extra_view) {
     show_extra(view_mode == 2 ? FilesExtraView::Mode::Timelapse : FilesExtraView::Mode::History);
   }
@@ -536,11 +572,20 @@ void PrintPanel::show_dir(Tree *dir, uint32_t sort_type) {
   lv_obj_clean(file_grid);
   sort_modified = (sort_type == SORTED_BY_MODIFIED);
   update_sort_buttons();
-  lv_label_set_text(count_label, usb_missing ? "" : fmt::format("{} - {} files", usb_view ? "USB" : "Local", dir->children.size()).c_str());
+  lv_label_set_text(count_label, usb_missing ? "" : fmt::format("{} files", dir->children.size()).c_str());
 
+  // Nothing to sort or select without a drive.
+  for (lv_obj_t *button : {modified_sort_btn, az_sort_btn, select_btn}) {
+    if (usb_missing) {
+      lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
+    } else {
+      lv_obj_clear_flag(button, LV_OBJ_FLAG_HIDDEN);
+    }
+  }
+  set_detail_visible(false);
   if (usb_missing) {
     cur_file = NULL;
-    powerui::empty_state(file_grid, &sd_img, "No USB drive detected", "Insert a USB drive and tap the reload button.");
+    powerui::empty_state(file_grid, &sd_img, "No USB drive detected", "Insert it and tap the reload button.");
     return;
   }
   if (dir->children.empty()) {
@@ -605,15 +650,11 @@ void PrintPanel::show_dir(Tree *dir, uint32_t sort_type) {
     lv_obj_set_flex_flow(text_col, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(text_col, 2, 0);
 
-    std::string display_name = node == NULL ? ".." : node->name;
-    const size_t extension = display_name.rfind(".gcode");
-    if (extension != std::string::npos && extension + 6 == display_name.size()) {
-      display_name.erase(extension);
-    }
+    const std::string display_name = node == NULL ? ".." : directory ? node->name : KUtils::clean_file_name(node->name);
     lv_obj_t *name_label = lv_label_create(text_col);
     lv_obj_clear_flag(name_label, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_width(name_label, LV_PCT(100));
-    lv_label_set_long_mode(name_label, LV_LABEL_LONG_CLIP);
+    lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
     lv_label_set_text(name_label, display_name.c_str());
     lv_obj_set_style_text_color(name_label, lv_color_hex(powerui::COLOR_FG), LV_PART_MAIN);
     lv_obj_set_style_text_font(name_label, &lv_font_montserrat_14, LV_PART_MAIN);
@@ -794,6 +835,7 @@ void PrintPanel::select_file_card(FileCard &card) {
       lv_obj_clear_state(item.card, LV_STATE_CHECKED);
     }
   }
+  set_detail_visible(true);
   show_file_detail(cur_file);
 }
 
@@ -832,7 +874,11 @@ void PrintPanel::update_file_card(const std::string &path, json &metadata) {
           text.erase(seconds);  // keep hours and minutes only
         }
         if (weight_json.is_number()) {
-          text += fmt::format(" - {:.0f} g", weight_json.template get<double>());
+          text += fmt::format(" \u2022 {:.0f} g", weight_json.template get<double>());
+        }
+        auto type_json = metadata["/result/filament_type"_json_pointer];
+        if (type_json.is_string() && !type_json.template get<std::string>().empty()) {
+          text += " \u2022 " + type_json.template get<std::string>();
         }
         lv_label_set_text(card.subtitle, text.c_str());
       }
@@ -1118,6 +1164,13 @@ void PrintPanel::set_select_mode(bool on) {
     }
     lv_obj_clear_state(card.card, LV_STATE_CHECKED);  // marks replace the current-file highlight
   }
+  // Only one Delete at a time: the detail card, with its own buttons, gives its place to the list.
+  if (on) {
+    lv_obj_add_flag(file_view, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_clear_flag(file_view, LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_obj_set_width(left_cont, powerui::px(on ? 712 : 408));
   lv_obj_set_style_pad_bottom(file_grid, on ? powerui::px(68) : 0, 0);
   if (on) {
     lv_obj_clear_flag(select_bar, LV_OBJ_FLAG_HIDDEN);
@@ -1173,9 +1226,7 @@ void PrintPanel::refresh_select_ui() {
     return;
   }
 
-  auto state = State::get_instance()->get_data("/printer_state/print_stats/state"_json_pointer);
-  const std::string print_state = state.is_string() ? state.template get<std::string>() : "";
-  const bool printing = print_state == "printing" || print_state == "paused";
+  const bool printing = KUtils::is_print_active();
 
   lv_label_set_text(select_info, printing ? "Deleting is blocked while printing"
                                           : (count == 0 ? "Tap files to select them"
@@ -1272,7 +1323,7 @@ namespace {
 const char *MESH_MAP[] = {"Off", "Adaptive", "Full", ""};
 }
 
-void PrintPanel::begin_print_flow(const std::string &path) {
+void PrintPanel::begin_print_flow(const std::string &path, bool ask) {
   State *s = State::get_instance();
   auto adaptive = s->get_data("/printer_state/output_pin ADAPTIVE_BED_MESH/value"_json_pointer);
   auto full = s->get_data("/printer_state/output_pin FULL_BED_MESH/value"_json_pointer);
@@ -1280,6 +1331,12 @@ void PrintPanel::begin_print_flow(const std::string &path) {
   const bool has_mesh = adaptive.is_number() && full.is_number();
   const bool has_purge = purge.is_number();
   if (!has_mesh && !has_purge) {
+    if (ask) {
+      powerui::confirm_dialog("Print again?",
+                              (KUtils::clean_file_name(path) + "\nRemove the finished part from the bed first.").c_str(),
+                              "Print", powerui::ActionKind::Primary, [this, path]() { start_print_now(path, ""); });
+      return;
+    }
     start_print_now(path, "");
     return;
   }

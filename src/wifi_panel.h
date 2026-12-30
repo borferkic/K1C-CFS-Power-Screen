@@ -11,7 +11,7 @@
 #include <vector>
 
 // Wi-Fi screen (PowerUI): a card with the networks around (signal bars, lock, connected mark) and a status card
-// with the selected network and its actions (Connect, Scan again, Forget).
+// with the selected network and its actions (Connect, Forget).
 class WifiPanel {
  public:
   WifiPanel(std::mutex &l);
@@ -63,7 +63,6 @@ class WifiPanel {
   lv_obj_t *security_label;
   lv_obj_t *connect_btn;
   lv_obj_t *connect_label;
-  lv_obj_t *scan_btn;
   lv_obj_t *forget_btn;
   lv_obj_t *password_cont;
   lv_obj_t *password_label;
@@ -75,6 +74,15 @@ class WifiPanel {
   std::string selected_network;
   std::string cur_network;
   std::map<std::string, std::string> list_networks;  // saved networks: ssid -> wpa_supplicant id
+
+  // Connection attempt under way. It is written to the configuration only once it works; if it fails, a new network is
+  // removed and the other saved networks are enabled again.
+  std::string pending_id;    // wpa_supplicant id, empty = none
+  std::string pending_ssid;
+  bool pending_new = false;
+  lv_timer_t *pending_timer = NULL;
+  void begin_attempt(const std::string &id, const std::string &ssid, bool is_new);
+  void finish_attempt(bool connected, const char *error);
 
   void rebuild_list();
   void update_status();
