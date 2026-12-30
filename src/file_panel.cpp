@@ -6,10 +6,6 @@
 #include "utils.h"
 #include "spdlog/spdlog.h"
 
-#include <experimental/filesystem>
-
-namespace fs = std::experimental::filesystem;
-
 #define THUMBSCALE = 0.78
 
 FilePanel::FilePanel(lv_obj_t *parent)
@@ -44,7 +40,7 @@ FilePanel::FilePanel(lv_obj_t *parent)
   lv_obj_set_style_pad_all(thumbnail, 0, LV_PART_MAIN);
   lv_obj_set_style_bg_opa(thumbnail, LV_OPA_TRANSP, LV_PART_MAIN);
 
-  // The whole name, in two lines.
+  // The name, in up to two lines.
   lv_obj_set_size(fname_label, LV_PCT(100), px(40));
   lv_label_set_long_mode(fname_label, LV_LABEL_LONG_DOT);
   lv_obj_set_pos(fname_label, 0, px(158));
@@ -105,13 +101,7 @@ void FilePanel::refresh_view(json &j, const std::string &gcode_path) {
   v = j["/result/filament_weight_total"_json_pointer];
   double fweight = v.is_number() ? v.template get<double>() : -1.0;
 
-  auto filename = fs::path(gcode_path).filename();
-  std::string shown_name = filename.string();
-  const size_t extension = shown_name.rfind(".gcode");
-  if (extension != std::string::npos && extension + 6 == shown_name.size()) {
-    shown_name.erase(extension);
-  }
-  lv_label_set_text(fname_label, shown_name.c_str());
+  lv_label_set_text(fname_label, KUtils::clean_file_name(gcode_path).c_str());
   
   const std::string print_time = eta > 0 ? KUtils::eta_string(eta) : "(unknown)";
   const std::string filament_weight = fweight > 0

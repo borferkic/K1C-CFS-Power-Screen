@@ -1142,8 +1142,12 @@ void PrintStatusPanel::update_clock() {
 }
 
 void PrintStatusPanel::update_layers(json &info) {
-  layers.update_label(fmt::format("{} / {}", current_layer(info), max_layer(info)).c_str());
-  mini_print_status.update_layer(current_layer(info), max_layer(info));
+  const int total = max_layer(info);
+  // A finished print is at its last layer, wherever the nozzle is now.
+  const json state = State::get_instance()->get_data("/printer_state/print_stats/state"_json_pointer);
+  const int layer = state == "complete" ? total : current_layer(info);
+  layers.update_label(fmt::format("{} / {}", layer, total).c_str());
+  mini_print_status.update_layer(layer, total);
 }
 
 int PrintStatusPanel::max_layer(json &info) {

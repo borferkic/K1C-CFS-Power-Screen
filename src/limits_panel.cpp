@@ -207,8 +207,11 @@ void LimitsPanel::handle_callback(lv_event_t *e) {
   } else if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
     for (LimitCard *c : {&velocity, &acceleration, &square_corner, &accel_to_decel}) {
       if (btn == c->minus || btn == c->plus) {
+        // The slicer can set a value outside the slider: a step from there must not jump back into its range.
+        const int highest = std::max((int)lv_slider_get_max_value(c->slider), c->current);
+        const int lowest = std::min(c->lowest, c->current);
         const int wanted = c->current + (btn == c->plus ? c->step : -c->step);
-        const int v = std::max(c->lowest, std::min(wanted, (int)lv_slider_get_max_value(c->slider)));
+        const int v = std::max(lowest, std::min(wanted, highest));
         c->update_value(v);
         ws.gcode_script(fmt::format("SET_VELOCITY_LIMIT {}={}", c->parameter, v));
         return;

@@ -689,7 +689,7 @@ void MainPanel::create_chart_card(lv_obj_t *parent) {
 
   lv_obj_t *title = label(chart_card, "Temperatures", &lv_font_montserrat_16, fg);
   lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 0);
-  lv_obj_t *subtitle = label(chart_card, "Last 5 minutes \u2022 auto scale", &lv_font_montserrat_14, muted);
+  lv_obj_t *subtitle = label(chart_card, "Last 5 min \u2022 auto scale", &lv_font_montserrat_14, muted);
   lv_obj_align(subtitle, LV_ALIGN_TOP_LEFT, 0, px(23));
 
   chart_toggle = view_toggle(chart_card, &MainPanel::_handle_view_toggle_cb, this);
