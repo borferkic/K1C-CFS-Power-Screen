@@ -162,8 +162,8 @@ ExtruderPanel::ExtruderPanel(KWebSocketClient &websocket_client,
   lv_label_set_text(manual_change_btn.get_label(), "Change filament");
   lv_obj_set_style_text_font(manual_change_btn.get_label(), &lv_font_montserrat_14, 0);
   lv_obj_align(manual_change_btn.get_label(), LV_ALIGN_CENTER, 0, 0);
-  stack_icon(load_btn, &ui_filament_load_img, 56, lv_color_hex(powerui::COLOR_FG), 13, 23);
-  stack_icon(unload_btn, &ui_filament_unload_img, 56, lv_color_hex(powerui::COLOR_FG), 23, 35);
+  stack_icon(load_btn, &ui_filament_load_img, 56, lv_color_hex(powerui::COLOR_FG), 23, 35);
+  stack_icon(unload_btn, &ui_filament_unload_img, 56, lv_color_hex(powerui::COLOR_FG), 13, 23);
   stack_icon(cooldown_btn, &extruder, 28, lv_color_hex(powerui::COLOR_CHAMBER), 12, 8);
   extrude_icon = stack_icon(extrude_btn, &ui_filament_extrude_img, 64, lv_color_hex(powerui::COLOR_FG), 23, 66);
   stack_icon(retract_btn, &ui_filament_retract_img, 64, lv_color_hex(powerui::COLOR_FG), 23, 66);
@@ -174,13 +174,13 @@ ExtruderPanel::ExtruderPanel(KWebSocketClient &websocket_client,
     lv_obj_set_style_text_font(button->get_label(), &lv_font_montserrat_20, 0);
   }
 
-  // Second line of the buttons: the temperature that Unload uses (the Load macro sets its own), the length that Extrude / Retract move.
+  // Second line of the buttons: the temperature that Load uses (Unload does not heat), the length that Extrude / Retract move.
   auto caption = [](ButtonContainer &button, int label_dy) {
     lv_obj_t *l = label(button.get_container(), "", &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED));
     lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -px(label_dy));
     return l;
   };
-  unload_caption = caption(unload_btn, 14);
+  load_caption = caption(load_btn, 14);
   extrude_caption = caption(extrude_btn, 46);
   retract_caption = caption(retract_btn, 46);
 
@@ -352,7 +352,6 @@ void ExtruderPanel::select_temperature(int temp) {
   const std::string temp_text = fmt::format("{}°C", temp);
   lv_label_set_text(lv_obj_get_child(material_btns[OTHER_IDX], 1),
                     selected == OTHER_IDX ? temp_text.c_str() : "keypad");
-  lv_label_set_text(unload_caption, ("at " + temp_text).c_str());
   lv_label_set_text(lv_obj_get_child(heat_btn, 0), ("Heat to " + temp_text).c_str());
   update_heat_state();
 }
@@ -395,6 +394,10 @@ void ExtruderPanel::update_length_captions() {
 // Extrude and Retract only work with the nozzle at the chosen temperature, neither colder nor hotter.
 void ExtruderPanel::update_heat_state() {
   using namespace powerui;
+  // With a paused print, the Load macro uses the temperature of that print.
+  const bool paused = KUtils::is_print_active() && !KUtils::is_printing();
+  lv_label_set_text(load_caption, paused ? "at print temp" : fmt::format("at {}°C", selected_temp).c_str());
+
   const bool heating_to_selected = nozzle_target == selected_temp;
   const int missing = selected_temp - nozzle_temp;
   const bool ready = heating_to_selected && missing <= READY_MARGIN && missing >= -READY_MARGIN;
@@ -487,8 +490,7 @@ void ExtruderPanel::handle_callback(lv_event_t *e) {
 
     if (btn == unload_btn.get_container()) {
       if (unload_filament_macro == "_PS_QUIT_MATERIAL") {
-        // The macro does not heat, and a cold nozzle cannot unload.
-        ws.gcode_script(fmt::format("M109 S{}\n{}", selected_temp, unload_filament_macro));
+        KUtils::run_homed(ws, unload_filament_macro, "Unload");
       } else {
         ws.gcode_script(unload_filament_macro);
       }
@@ -506,16 +508,8 @@ void ExtruderPanel::handle_callback(lv_event_t *e) {
         load_script = fmt::format("{} EXTRUDER_TEMP={} EXTRUDE_LEN={}", load_filament_macro, selected_temp, len);
       }
 
-      if (KUtils::is_homed()) {
-        ws.gcode_script(load_script);
-      } else {
-        // The load macro aborts when the printer is not homed; offer to home first.
-        powerui::confirm_dialog("Homing required",
-                                "The printer is not homed. Home all axes now and then load the filament?",
-                                "Home & Load", powerui::ActionKind::Primary, [this, load_script]() {
-          ws.gcode_script("G28\n" + load_script);
-        });
-      }
+      // The load macro aborts when the printer is not homed.
+      KUtils::load_with_filament([this, load_script]() { KUtils::run_homed(ws, load_script, "Load"); });
     }
 
     if (btn == cooldown_btn.get_container()) {

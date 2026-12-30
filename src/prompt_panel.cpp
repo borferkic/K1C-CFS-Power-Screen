@@ -1,4 +1,5 @@
 #include "prompt_panel.h"
+#include "config.h"
 #include "powerui.h"
 #include "state.h"
 #include "utils.h"
@@ -330,6 +331,21 @@ void PromptPanel::handle_callback(lv_event_t *event) {
         // CLOSE is recognised by its command: its label carries an icon, so the text no longer reads "CLOSE".
         if (!strcmp(button_text, "RESUME") || !strcmp(button_text, "STOP") || !strcmp(button_text, "X") || cmd == "PS_RESUME" || cmd == "PS_CANCEL" || cmd.find("action:prompt_end") != std::string::npos) {
             background();
+        }
+
+        if (cmd == "PS_LOAD_FILAMENT") {
+            // Without a paused print, the macro uses the material selected in Filament.
+            Config *conf = Config::get_instance();
+            const json temp = conf->get_json("/default_printer").empty() ? json() : conf->get_json(conf->df() + "filament_temp");
+            if (temp.is_number()) {
+                cmd += fmt::format(" EXTRUDER_TEMP={}", temp.template get<int>());
+            }
+            KUtils::load_with_filament([this, cmd]() { KUtils::run_homed(ws, cmd, "Load"); });
+            return;
+        }
+        if (cmd == "PS_UNLOAD_FILAMENT") {
+            KUtils::run_homed(ws, cmd, "Unload");
+            return;
         }
 
         ws.gcode_script(cmd);

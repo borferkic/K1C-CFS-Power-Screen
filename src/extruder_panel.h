@@ -56,7 +56,7 @@ class ExtruderPanel : public NotifyConsumer {
   lv_obj_t *target_label;
   lv_obj_t *heat_btn;
   lv_obj_t *status_label;
-  lv_obj_t *unload_caption;
+  lv_obj_t *load_caption;
   lv_obj_t *extrude_caption;
   lv_obj_t *retract_caption;
   lv_obj_t *extrude_icon;

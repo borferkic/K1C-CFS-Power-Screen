@@ -10,6 +10,8 @@
 
 using json = nlohmann::json;
 
+class KWebSocketClient;
+
 namespace KUtils {
   bool is_homed();
   bool is_running_local();
@@ -43,6 +45,10 @@ namespace KUtils {
   bool is_print_active();
   // True (and tells the user with a dialog) when `action` cannot run because a print is active.
   bool blocked_by_print(const char *action);
+  // Runs `load`, asking first when the sensor of the toolhead does not detect any filament.
+  void load_with_filament(std::function<void()> load);
+  // Runs `script`, asking to home first when the printer is not homed. `action` is "Load" or "Unload".
+  void run_homed(KWebSocketClient &ws, const std::string &script, const std::string &action);
   std::string to_title(std::string s);
   std::string eta_string(int64_t s);
   size_t bytes_to_mb(size_t s);

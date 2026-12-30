@@ -4,6 +4,7 @@
 #include "config.h"
 #include "state.h"
 #include "powerui.h"
+#include "websocket_client.h"
 #include "spdlog/spdlog.h"
 #include "wpa_ctrl.h"
 
@@ -289,6 +290,28 @@ namespace KUtils {
     powerui::confirm_dialog("Printing in progress", fmt::format("{} is not available while printing.", action).c_str(),
                             "OK", powerui::ActionKind::Outline, []() {});
     return true;
+  }
+
+  void load_with_filament(std::function<void()> load) {
+    const json sensor = State::get_instance()->get_data("/printer_state/filament_switch_sensor filament_sensor_2"_json_pointer);
+    const bool missing = sensor.is_object() && sensor.value("enabled", false) && !sensor.value("filament_detected", true);
+    if (!missing) {
+      load();
+      return;
+    }
+    powerui::confirm_dialog("No filament detected", "Insert the filament until it stops at the extruder, then load it.",
+                            "Load anyway", powerui::ActionKind::Primary, std::move(load));
+  }
+
+  void run_homed(KWebSocketClient &ws, const std::string &script, const std::string &action) {
+    if (is_homed()) {
+      ws.gcode_script(script);
+      return;
+    }
+    powerui::confirm_dialog("Homing required",
+                            "The printer is not homed. Remove any part from the bed, then home all axes and continue.",
+                            ("Home & " + action).c_str(), powerui::ActionKind::Primary,
+                            [&ws, script]() { ws.gcode_script("G28\n" + script); });
   }
 
   std::string to_title(std::string s) {
