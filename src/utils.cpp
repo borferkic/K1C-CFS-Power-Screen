@@ -8,6 +8,7 @@
 #include "spdlog/spdlog.h"
 #include "wpa_ctrl.h"
 
+#include <atomic>
 #include <cmath>
 #include <time.h>
 #include <sstream>
@@ -303,15 +304,36 @@ namespace KUtils {
                             "Load anyway", powerui::ActionKind::Primary, std::move(load));
   }
 
+  // True from the moment a load or unload is sent until Moonraker answers that it ended or failed.
+  static std::atomic_bool filament_move_running(false);
+
+  static void send_filament_move(KWebSocketClient &ws, const std::string &script) {
+    json cmd = {{ "script", script }};
+    filament_move_running = true;
+    if (ws.send_jsonrpc("printer.gcode.script", cmd, [](json &) { filament_move_running = false; }) < 0) {
+      filament_move_running = false;
+    }
+  }
+
+  void reset_filament_move() {
+    filament_move_running = false;
+  }
+
   void run_homed(KWebSocketClient &ws, const std::string &script, const std::string &action) {
+    // Klipper queues the scripts: a second tap would repeat the whole load or unload.
+    if (filament_move_running) {
+      powerui::confirm_dialog("Filament is moving", "Wait until the current load or unload finishes.",
+                              "OK", powerui::ActionKind::Outline, []() {});
+      return;
+    }
     if (is_homed()) {
-      ws.gcode_script(script);
+      send_filament_move(ws, script);
       return;
     }
     powerui::confirm_dialog("Homing required",
                             "The printer is not homed. Remove any part from the bed, then home all axes and continue.",
                             ("Home & " + action).c_str(), powerui::ActionKind::Primary,
-                            [&ws, script]() { ws.gcode_script("G28\n" + script); });
+                            [&ws, script]() { send_filament_move(ws, "G28\n" + script); });
   }
 
   std::string to_title(std::string s) {
