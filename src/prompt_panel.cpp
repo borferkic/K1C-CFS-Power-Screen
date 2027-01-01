@@ -369,7 +369,7 @@ void PromptPanel::check_height() {
                 int newheight = (int) (((double)lv_obj_get_height(prompt_cont)) * 1.1);
                 int newwidth = (int) (((double)lv_obj_get_width(prompt_cont)) * 1.1);
                 spdlog::debug("Increase size of panel: {}, {}", newheight, newwidth);
-                lv_obj_set_size(prompt_cont, newheight, newwidth);
+                lv_obj_set_size(prompt_cont, newwidth, newheight);
             }
             lv_obj_update_layout(prompt_cont);
             count++;
@@ -383,7 +383,7 @@ void PromptPanel::check_height() {
 // The caller holds lv_lock.
 void PromptPanel::handle_action(const std::string &command) {
     if (command.find("prompt_begin") == 0) {
-        std::string prompt_header = command.substr(13);
+        std::string prompt_header = command.size() > 13 ? command.substr(13) : "";
         spdlog::debug("PROMPT_BEGIN: {}", prompt_header);
 
         manual_filament_prompt = prompt_header == "MANUAL FILAMENT CHANGE";
@@ -458,7 +458,7 @@ void PromptPanel::handle_action(const std::string &command) {
             lv_obj_set_style_text_align(header, LV_TEXT_ALIGN_CENTER, 0);
         }
     } else if (command.find("prompt_text") == 0) {
-        std::string prompt_text = command.substr(12);
+        std::string prompt_text = command.size() > 12 ? command.substr(12) : "";
         spdlog::debug("PROMPT_TEXT: {}", prompt_text);
         prompt_has_text = true;
         lv_obj_clear_flag(flex, LV_OBJ_FLAG_HIDDEN);

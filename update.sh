@@ -8,7 +8,9 @@
 # Channel: "update_channel" in powerscreenconfig.json. nightly = latest
 # release (pre-releases included); stable = latest official release.
 
-POWERSCREEN_DIR=$(dirname "$0")
+POWERSCREEN_DIR=$(cd "$(dirname "$0")" && pwd)
+NEW_DIR=$POWERSCREEN_DIR.new    # the new version is unpacked and checked here
+OLD_DIR=$POWERSCREEN_DIR.old    # the previous version, restored if the new one does not start
 VERSION_FILE=$POWERSCREEN_DIR/.version
 CONFIG_FILE=$POWERSCREEN_DIR/powerscreenconfig.json
 CUSTOM_UPGRADE_SCRIPT=$POWERSCREEN_DIR/custom_upgrade.sh
@@ -126,49 +128,121 @@ else
     fi
 fi
 
-## override existing powerscreen
+## unpack next to the installed version, which stays untouched until the package is complete
 set_status "EXTRACTING:$latest_version"
-if ! tar xf /tmp/powerscreen.tar.gz -C $POWERSCREEN_DIR/..; then
+rm -rf "$NEW_DIR"
+mkdir -p "$NEW_DIR"
+if ! tar xf /tmp/powerscreen.tar.gz -C "$NEW_DIR"; then
+    rm -rf "$NEW_DIR"
     set_status "ERROR:Could not extract package"
     exit 1
 fi
+rm -f /tmp/powerscreen.tar.gz
+
+for file in powerscreen .version update.sh scripts/powerscreen_cmd.cfg k1_mods/respawn/supervise-daemon \
+            k1_mods/respawn/libeinfo.so.1 k1_mods/respawn/librc.so.1; do
+    if [ ! -s "$NEW_DIR/powerscreen/$file" ]; then
+        echo "Incomplete package, missing $file"
+        rm -rf "$NEW_DIR"
+        set_status "ERROR:The package is incomplete"
+        exit 1
+    fi
+done
+
+IS_PRINTER=false
+grep -Fqs "ID=buildroot" /etc/os-release && IS_PRINTER=true
+
+stop_powerscreen() {
+    [ "$IS_PRINTER" = "true" ] || return 0
+    [ -f /etc/init.d/S99powerscreen ] && /etc/init.d/S99powerscreen stop > /dev/null 2>&1
+    killall -q powerscreen
+}
+
+start_powerscreen() {
+    [ "$IS_PRINTER" = "true" ] || return 0
+    /etc/init.d/S99powerscreen restart > /dev/null 2>&1
+}
+
+# The service restarts PowerScreen when it crashes, so the version works only if
+# the same process is still there after a while. PowerScreen may be running a
+# helper when it is looked up, so there can be more than one process id.
+powerscreen_keeps_running() {
+    [ "$IS_PRINTER" = "true" ] || return 0
+    sleep 5
+    pids=$(pidof powerscreen)
+    sleep 10
+    for pid in $pids; do
+        kill -0 "$pid" 2>/dev/null && return 0
+    done
+    return 1
+}
+
+## keep the Klipper macros and helper scripts of PowerScreen in sync with the package
+sync_macros() {
+    KLIPPER_CFG_DIR=/usr/data/printer_data/config/PowerScreen
+    if [ -d "$KLIPPER_CFG_DIR" ] && [ -d "$POWERSCREEN_DIR/scripts" ]; then
+        CFG_CHANGED=false
+        for cfg in "$POWERSCREEN_DIR"/scripts/*.cfg; do
+            [ -f "$cfg" ] || continue
+            if ! cmp -s "$cfg" "$KLIPPER_CFG_DIR/$(basename "$cfg")"; then
+                cp "$cfg" "$KLIPPER_CFG_DIR/"
+                CFG_CHANGED=true
+            fi
+        done
+        mkdir -p "$KLIPPER_CFG_DIR/scripts"
+        cp "$POWERSCREEN_DIR"/scripts/*.py "$KLIPPER_CFG_DIR/scripts/" 2>/dev/null
+        if [ "$CFG_CHANGED" = "true" ] && [ -x /etc/init.d/S55klipper_service ]; then
+            echo "Macros changed, restarting Klipper"
+            /etc/init.d/S55klipper_service restart > /dev/null 2>&1
+        fi
+    fi
+}
+
+set_status "RESTARTING:$latest_version"
+# Give PowerScreen time to draw the Restarting step before it is stopped.
+sleep 3
+stop_powerscreen
+
+## swap the versions, keeping the settings
+if [ -f "$CONFIG_FILE" ] && ! cp -p "$CONFIG_FILE" "$NEW_DIR/powerscreen/"; then
+    rm -rf "$NEW_DIR"
+    set_status "ERROR:Could not keep the settings"
+    start_powerscreen
+    exit 1
+fi
+sync
+rm -rf "$OLD_DIR"
+if ! mv "$POWERSCREEN_DIR" "$OLD_DIR" || ! mv "$NEW_DIR/powerscreen" "$POWERSCREEN_DIR"; then
+    [ -d "$POWERSCREEN_DIR" ] || mv "$OLD_DIR" "$POWERSCREEN_DIR"
+    rm -rf "$NEW_DIR"
+    set_status "ERROR:Could not install the new version"
+    start_powerscreen
+    exit 1
+fi
+rm -rf "$NEW_DIR"
 
 if [ -f $CUSTOM_UPGRADE_SCRIPT ]; then
     echo "Running custom_upgrade.sh for release $latest_version"
     $CUSTOM_UPGRADE_SCRIPT
 fi
 
-## keep the Klipper macros and helper scripts of PowerScreen in sync with the package
-KLIPPER_CFG_DIR=/usr/data/printer_data/config/PowerScreen
-if [ -d "$KLIPPER_CFG_DIR" ] && [ -d "$POWERSCREEN_DIR/scripts" ]; then
-    CFG_CHANGED=false
-    for cfg in "$POWERSCREEN_DIR"/scripts/*.cfg; do
-        [ -f "$cfg" ] || continue
-        if ! cmp -s "$cfg" "$KLIPPER_CFG_DIR/$(basename "$cfg")"; then
-            cp "$cfg" "$KLIPPER_CFG_DIR/"
-            CFG_CHANGED=true
-        fi
-    done
-    mkdir -p "$KLIPPER_CFG_DIR/scripts"
-    cp "$POWERSCREEN_DIR"/scripts/*.py "$KLIPPER_CFG_DIR/scripts/" 2>/dev/null
-    if [ "$CFG_CHANGED" = "true" ] && [ -x /etc/init.d/S55klipper_service ]; then
-        echo "Macros changed, restarting Klipper"
-        /etc/init.d/S55klipper_service restart &> /dev/null
-    fi
-fi
-
+sync_macros
 set_moonraker_channel "$CHANNEL"
 
-echo "Updated PowerScreen to version $latest_version"
-set_status "RESTARTING:$latest_version"
 echo "$latest_version" > "$DONE_FILE"
-# Give PowerScreen time to draw the Restarting step before it is stopped.
-sleep 3
-if grep -Fqs "ID=buildroot" /etc/os-release
-then
-    [ -f /etc/init.d/S99powerscreen ] && /etc/init.d/S99powerscreen stop &> /dev/null
-    killall -q powerscreen
-    /etc/init.d/S99powerscreen restart &> /dev/null
+start_powerscreen
+
+if ! powerscreen_keeps_running; then
+    echo "PowerScreen $latest_version does not start, restoring $CURRENT_VERSION"
+    stop_powerscreen
+    rm -f "$DONE_FILE"
+    rm -rf "$POWERSCREEN_DIR"
+    mv "$OLD_DIR" "$POWERSCREEN_DIR"
+    sync_macros
+    start_powerscreen
+    set_status "ERROR:$latest_version did not start, $CURRENT_VERSION restored"
+    exit 1
 fi
 
+echo "Updated PowerScreen to version $latest_version"
 exit 0

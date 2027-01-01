@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 
 RELEASES_DIR=./releases/powerscreen
 rm -rf $RELEASES_DIR

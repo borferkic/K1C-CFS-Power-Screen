@@ -328,14 +328,6 @@ void BedMeshPanel::handle_callback(lv_event_t *event) {
     if (KUtils::blocked_by_print("Bed mesh calibration")) {
       return;
     }
-    auto v = State::get_instance()
-      ->get_data("/printer_state/toolhead/homed_axes"_json_pointer);
-    if (!v.is_null()) {
-      if (v.template get<std::string>() == "xy") {
-	ws.gcode_script("BED_MESH_CALIBRATE");
-	return;
-      }
-    }
     ws.gcode_script("G28 X Y Z\nBED_MESH_CALIBRATE");
 
   }

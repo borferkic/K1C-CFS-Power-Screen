@@ -252,18 +252,15 @@ void PowerScreen::save_calibration_coeff(lv_tc_coeff_t coeff) {
 
 /*Set in lv_conf.h as `LV_TICK_CUSTOM_SYS_TIME_EXPR`*/
 uint32_t custom_tick_get(void) {
+  // 64-bit arithmetic: tv_sec is 32 bits on MIPS and overflows when scaled.
+  // The monotonic clock does not jump when the date is adjusted.
   static uint64_t start_ms = 0;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  const uint64_t now_ms = (uint64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
   if (start_ms == 0) {
-    struct timeval tv_start;
-    gettimeofday(&tv_start, NULL);
-    start_ms = (tv_start.tv_sec * 1000000 + tv_start.tv_usec) / 1000;
+    start_ms = now_ms;
   }
 
-  struct timeval tv_now;
-  gettimeofday(&tv_now, NULL);
-  uint64_t now_ms;
-  now_ms = (tv_now.tv_sec * 1000000 + tv_now.tv_usec) / 1000;
-
-  uint32_t time_ms = now_ms - start_ms;
-  return time_ms;
+  return (uint32_t)(now_ms - start_ms);
 }
