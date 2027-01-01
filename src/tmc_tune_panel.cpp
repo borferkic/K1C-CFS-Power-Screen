@@ -1,6 +1,7 @@
 #include "tmc_tune_panel.h"
 #include "powerui.h"
 #include "state.h"
+#include "utils.h"
 #include "spdlog/spdlog.h"
 
 #include <utility>
@@ -319,6 +320,9 @@ void TmcTunePanel::background() {
 }
 
 void TmcTunePanel::save_config() {
+  if (KUtils::blocked_by_print("Saving (it restarts Klipper)")) {
+    return;
+  }
   std::vector<std::string> save_configs;
   for (auto &s : steppers) {
     save_configs.push_back(s->get_config_macro());

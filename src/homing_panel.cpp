@@ -3,6 +3,7 @@
 #include "state.h"
 #include "spdlog/spdlog.h"
 #include "config.h"
+#include "utils.h"
 
 #include <algorithm>
 #include <cmath>
@@ -330,6 +331,17 @@ void HomingPanel::handle_callback(lv_event_t *event) {
 						    distance_selector.get_selected_idx());
   std::string move_op;
 
+  // Moving the head would ruin a print in progress. Paused, the axes can move, but homing would hit the part and
+  // turning the motors off would lose the position.
+  if (btn != emergency_btn.get_container()) {
+    const bool is_home = btn == home_all_btn.get_container() || btn == home_z_btn.get_container();
+    if (KUtils::is_printing() || is_home || btn == motoroff_btn.get_container()) {
+      if (KUtils::blocked_by_print(is_home ? "Homing" : btn == motoroff_btn.get_container() ? "Motor Off" : "Movement")) {
+        return;
+      }
+    }
+  }
+
   if (btn == home_all_btn.get_container()) {
     spdlog::debug("home all pressed");
     ws.gcode_script("G28 X Y Z");
@@ -403,7 +415,7 @@ void HomingPanel::handle_callback(lv_event_t *event) {
 
   if (move_op.size() > 0) {
     // ws.gcode_script("G91");
-    ws.gcode_script(fmt::format("G91\n{}", move_op));
+    ws.gcode_script(fmt::format("G91\n{}\nG90", move_op));
   }
 }
 

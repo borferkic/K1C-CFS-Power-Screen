@@ -1,4 +1,5 @@
 #include "main_panel.h"
+#include "config.h"
 #include "powerui.h"
 #include "state.h"
 #include "lvgl/lvgl.h"
@@ -1061,6 +1062,17 @@ void MainPanel::sync_klipper_macros(json &printer_status) {
       }
       return true;
     };
+
+    // Printers installed before this line existed: without it, an update from Fluidd deletes the PowerScreen settings.
+    // Moonraker reads it the next time it starts.
+    const fs::path updater = fs::path(config_root) / "powerscreen-update.conf";
+    const std::string updater_path_line = "path: /usr/data/powerscreen\n";
+    std::string updater_conf = read_all(updater);
+    const size_t path_pos = updater_conf.find(updater_path_line);
+    if (path_pos != std::string::npos && updater_conf.find("persistent_files:") == std::string::npos) {
+      updater_conf.insert(path_pos + updater_path_line.size(), "persistent_files: powerscreenconfig.json\n");
+      Config::write_file(updater.string(), updater_conf);
+    }
 
     bool macros_changed = false;
     for (const auto &entry : fs::directory_iterator(source)) {

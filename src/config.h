@@ -34,6 +34,8 @@ class Config {
   json &get_json(const std::string &json_path);
 
   void save();
+  // Replaces a file in one step, so a power cut leaves either the old content or the new one.
+  static bool write_file(const std::string &file_path, const std::string &content);
   std::string& df();
   std::string get_thumbnail_path();
   std::string get_wifi_interface();

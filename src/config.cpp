@@ -1,8 +1,10 @@
 #include "config.h"
 
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
+#include <cstdio>
 #include <fstream>
-#include <iomanip>
 #include <utility>
 #include <experimental/filesystem>
 
@@ -65,9 +67,18 @@ void Config::init(std::string config_path, const std::string thumbdir) {
     {"unload_filament", "_PS_QUIT_MATERIAL"}
   };
 
+  bool loaded = false;
   if (stat(config_path.c_str(), &buffer) == 0) {
-    data = json::parse(std::fstream(config_path));
-  } else {
+    std::ifstream in(config_path);
+    data = json::parse(in, nullptr, false);
+    loaded = data.is_object();
+    if (!loaded) {
+      // Empty or cut by a power loss: keep it aside and start with the default settings.
+      spdlog::error("{} is not readable, using the default settings", config_path);
+      std::rename(config_path.c_str(), (config_path + ".bad").c_str());
+    }
+  }
+  if (!loaded) {
     data = {
 #ifdef SIMULATOR
         {"log_path", "/tmp/powerscreen-linux.log"},
@@ -177,8 +188,7 @@ void Config::init(std::string config_path, const std::string thumbdir) {
   // The selectable themes were removed: PowerUI has fixed colors.
   data.erase("theme");
   
-  std::ofstream o(config_path);
-  o << std::setw(2) << data << std::endl;
+  save();
 }
 
 std::string& Config::df() {
@@ -204,6 +214,22 @@ json &Config::get_json(const std::string &json_path) {
 }
 
 void Config::save() {
-  std::ofstream o(path);
-  o << std::setw(2) << data << std::endl;
+  write_file(path, data.dump(2) + "\n");
+}
+
+bool Config::write_file(const std::string &file_path, const std::string &content) {
+  const std::string tmp_path = file_path + ".tmp";
+  const int fd = open(tmp_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (fd < 0) {
+    spdlog::error("could not write {}", tmp_path);
+    return false;
+  }
+  const bool written = write(fd, content.data(), content.size()) == static_cast<ssize_t>(content.size()) && fsync(fd) == 0;
+  close(fd);
+  if (!written || std::rename(tmp_path.c_str(), file_path.c_str()) != 0) {
+    spdlog::error("could not write {}", file_path);
+    unlink(tmp_path.c_str());
+    return false;
+  }
+  return true;
 }
