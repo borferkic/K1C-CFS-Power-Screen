@@ -26,8 +26,11 @@ class InitPanel {
   void build_error_card();
   void ask_klipper_state();
   void show_klipper_state(const json &info);
+  void check_unfinished_print();
+  void ask_unfinished_print();
 
   KWebSocketClient *ws = NULL;
+  bool asking_unfinished = false;  // the question stays on the screen when Klipper restarts
   lv_obj_t *error_card = NULL;  // "Klipper stopped": why, and the buttons to restart it
   lv_obj_t *error_text = NULL;
   lv_obj_t *close_btn = NULL;

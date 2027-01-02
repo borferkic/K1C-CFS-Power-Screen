@@ -15,6 +15,11 @@ start_server(){
     sync && echo 3 > /proc/sys/vm/drop_caches
     mkdir -p $RC_DIR
 
+    # Draw the last boot animation frame on the base layer, so the Creality logo
+    # below the animation does not show until PowerScreen paints its UI.
+    last_frame=$(ls /etc/boot-display/part1/*.jpg 2>/dev/null | tail -n 1)
+    [ -n "$last_frame" ] && cmd_jpeg_display "$last_frame"
+
     # Stop the boot animation that the Creality S12boot_display service plays,
     # so it does not stay drawn over the PowerScreen UI.
     killall -q boot_display

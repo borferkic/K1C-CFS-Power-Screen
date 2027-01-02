@@ -380,13 +380,14 @@ lv_obj_t *action_button(lv_obj_t *parent, const lv_img_dsc_t *icon_src, const ch
 namespace {
 struct ConfirmData {
   std::function<void()> on_confirm;
+  std::function<void()> on_dismiss;
 };
 
 void confirm_clicked(lv_event_t *e) {
   lv_obj_t *overlay = (lv_obj_t *)e->user_data;
   const bool confirmed = lv_event_get_target(e) == lv_obj_get_child(lv_obj_get_child(overlay, 0), 3);
   ConfirmData *data = (ConfirmData *)lv_obj_get_user_data(overlay);
-  std::function<void()> fn = confirmed && data != NULL ? data->on_confirm : std::function<void()>();
+  std::function<void()> fn = confirmed ? data->on_confirm : data->on_dismiss;
   lv_obj_del_async(overlay);
   if (fn) {
     fn();
@@ -399,14 +400,14 @@ void confirm_deleted(lv_event_t *e) {
 }  // namespace
 
 void confirm_dialog(const char *title, const char *message, const char *confirm_text, ActionKind kind,
-                    std::function<void()> on_confirm, const char *dismiss_text) {
+                    std::function<void()> on_confirm, const char *dismiss_text, std::function<void()> on_dismiss) {
   lv_obj_t *overlay = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(overlay);
   lv_obj_set_size(overlay, LV_PCT(100), LV_PCT(100));
   lv_obj_set_style_bg_color(overlay, lv_color_hex(COLOR_BLACK), 0);
   lv_obj_set_style_bg_opa(overlay, LV_OPA_60, 0);
   lv_obj_add_flag(overlay, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_user_data(overlay, new ConfirmData{std::move(on_confirm)});
+  lv_obj_set_user_data(overlay, new ConfirmData{std::move(on_confirm), std::move(on_dismiss)});
   lv_obj_add_event_cb(overlay, &confirm_deleted, LV_EVENT_DELETE, NULL);
 
   const int w = 460, h = 214;

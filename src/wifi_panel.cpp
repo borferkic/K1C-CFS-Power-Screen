@@ -484,6 +484,9 @@ void WifiPanel::handle_wpa_event(const std::string &event) {
     std::map<std::string, Network> best;
 
     find_current_network();
+    if (cur_network == pending_ssid) {
+      cur_network.clear();  // it is "current" from the start of the attempt, before the password is checked
+    }
     while (std::getline(f, line)) {
       if (line.rfind("bss", 0) == 0) {
         continue;

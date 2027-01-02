@@ -7,6 +7,18 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
+
+namespace {
+// Written by the firmware during a print, to continue it after a power loss.
+const char *UNFINISHED_PRINT_FILE = "/usr/data/creality/userdata/config/print_file_name.json";
+const char *UNFINISHED_LAYER_FILE = "/usr/data/creality/userdata/config/gcode_layer.json";
+
+json read_json(const char *path) {
+  std::ifstream in(path);
+  return json::parse(in, nullptr, false);
+}
+}  // namespace
 
 InitPanel::InitPanel(MainPanel &mp, BedMeshPanel &bmp, std::mutex& l)
   : cont(lv_obj_create(lv_scr_act()))
@@ -132,6 +144,56 @@ void InitPanel::show_klipper_state(const json &info) {
   lv_obj_move_foreground(error_card);
 }
 
+// The firmware knows if a print was cut. Ask only when idle: during a print the same question deletes its list of
+// excluded objects.
+void InitPanel::check_unfinished_print() {
+  const json klipper = State::get_instance()->get_data("/printer_state/webhooks/state"_json_pointer);
+  const json state = State::get_instance()->get_data("/printer_state/print_stats/state"_json_pointer);
+  if (asking_unfinished || klipper != "ready" || state != "standby") {
+    return;
+  }
+  ws->send_jsonrpc("printer.pause_resume.check_continue_print_state", [this](json &j) {
+    if (j["/result/file_state"_json_pointer] == true && j["/result/eeprom_state"_json_pointer] == true) {
+      ask_unfinished_print();
+    }
+  });
+}
+
+void InitPanel::ask_unfinished_print() {
+  const json info = read_json(UNFINISHED_PRINT_FILE);
+  const std::string path = info.is_object() ? info.value("file_path", "") : "";
+  const std::string root = "/gcodes/";
+  const size_t at = path.find(root);
+  if (asking_unfinished || at == std::string::npos) {
+    return;
+  }
+  std::string file = path.substr(at + root.size());
+  const std::string name = KUtils::clean_file_name(file);
+  for (size_t quote = file.find('"'); quote != std::string::npos; quote = file.find('"', quote + 2)) {
+    file.insert(quote, "\\");
+  }
+  const json layer = read_json(UNFINISHED_LAYER_FILE);
+  const int number = layer.is_object() ? layer.value("layer", 0) : 0;
+
+  std::lock_guard<std::mutex> lock(lv_lock);
+  asking_unfinished = true;
+  powerui::confirm_dialog(
+      "Print interrupted",
+      fmt::format("{}{}\nContinue only if the part is still in place and the bed has not moved.", name, number > 0 ? fmt::format(", layer {}", number) : "").c_str(),
+      "Continue print", powerui::ActionKind::Primary,
+      [this, file]() {
+        asking_unfinished = false;
+        ws->gcode_script(fmt::format("SDCARD_PRINT_FILE FILENAME=\"{}\" ISCONTINUEPRINT=True", file));
+      },
+      "Discard",
+      [this]() {
+        asking_unfinished = false;
+        if (!KUtils::is_print_active()) {  // one started from Fluidd meanwhile keeps its own data
+          ws->send_jsonrpc("printer.pause_resume.cancel_continue_print");
+        }
+      });
+}
+
 InitPanel::~InitPanel() {
   if (cont != NULL) {
     lv_obj_del(cont);
@@ -224,6 +286,7 @@ void InitPanel::connected(KWebSocketClient &ws) {
 			    }
 			    // It also answers when Klipper is already stopped.
 			    show_klipper_state(data["/result/status/webhooks"_json_pointer]);
+			    check_unfinished_print();
 			  });
 	}
   });

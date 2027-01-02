@@ -117,7 +117,8 @@ lv_obj_t *action_button(lv_obj_t *parent, const lv_img_dsc_t *icon_src, const ch
 // `dismiss_text` says otherwise) and a confirm button.
 // `on_confirm` runs when the confirm button is touched; both buttons close the dialog.
 void confirm_dialog(const char *title, const char *message, const char *confirm_text, ActionKind kind,
-                    std::function<void()> on_confirm, const char *dismiss_text = "Cancel");
+                    std::function<void()> on_confirm, const char *dismiss_text = "Cancel",
+                    std::function<void()> on_dismiss = nullptr);
 
 // Short error notice at the bottom of the screen. It closes by itself or when touched; a new one replaces it.
 void error_notice(const std::string &text);
