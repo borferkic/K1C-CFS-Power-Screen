@@ -38,8 +38,6 @@ class Config {
   static bool write_file(const std::string &file_path, const std::string &content);
   std::string& df();
   std::string get_thumbnail_path();
-  std::string get_wifi_interface();
-  std::string get_path();
 
   static Config *get_instance();
 

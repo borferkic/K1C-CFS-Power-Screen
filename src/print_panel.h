@@ -22,7 +22,6 @@ class PrintPanel : public NotifyConsumer {
   void consume(json &data);
   void populate_files(json &data);
   void subscribe();
-  void foreground();
   void background();
   void handle_callback(lv_event_t *event);
   void handle_metadata(const std::string &path, json &data);

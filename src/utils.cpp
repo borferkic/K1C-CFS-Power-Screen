@@ -148,20 +148,6 @@ namespace KUtils {
     return dest_fullpath.string();
   }
 
-  std::vector<std::string> get_interfaces() {
-    std::vector<std::string> ifaces;
-    struct ifaddrs *addrs;
-    getifaddrs(&addrs);
-    for (struct ifaddrs *addr = addrs; addr != nullptr; addr = addr->ifa_next) {
-        if (addr->ifa_addr && addr->ifa_addr->sa_family == AF_PACKET) {
-	  ifaces.push_back(addr->ifa_name);
-        }
-    }
-
-    freeifaddrs(addrs);
-    return ifaces;
-  }
-
   std::string interface_ip(const std::string &interface) {
     int fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
 
@@ -419,10 +405,6 @@ namespace KUtils {
     os << p.tm_sec << "s";
     
     return os.str();
-  }
-
-  size_t bytes_to_mb(size_t s) {
-    return s / 1024 / 1024;
   }
 
   std::map<std::string, std::map<std::string, std::string>> parse_macros(json &m) {

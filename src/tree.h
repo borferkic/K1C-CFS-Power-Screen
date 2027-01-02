@@ -89,18 +89,6 @@ Tree(const std::string &filename, const std::string &path, uint32_t modified)
     return NULL;
   }
 
-  void set_name(const std::string &n) {
-    name = n;
-  }
-
-  void traverse() const {
-    if (!is_leaf()) {
-      for (auto e = children.cbegin(); e != children.cend(); ++e) {
-	e->second.traverse();
-      }
-    }
-  }
-
   bool contains_metadata() {
     return has_metadata;
   }
@@ -114,13 +102,6 @@ Tree(const std::string &filename, const std::string &path, uint32_t modified)
     children.clear();
   }
 
-  const char* get_thumbpath() {
-    if (metadata.contains("result") && metadata["result"].contains("thumbnails")) {
-      // XXX: fix my index
-      return metadata["result"]["thumbnails"][1]["relative_path"].template get<std::string>().c_str();
-    }
-    return NULL;
-  }
   
   std::string name;
   std::string full_path;

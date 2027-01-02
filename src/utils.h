@@ -24,7 +24,6 @@ namespace KUtils {
 			    const std::string &fname,
 			    const std::string &dest);
 
-  std::vector<std::string> get_interfaces();
   std::string interface_ip(const std::string &interface);
   std::string get_wifi_interface();
 
@@ -58,7 +57,6 @@ namespace KUtils {
   std::string klipper_error_text(const std::string &raw);
   std::string to_title(std::string s);
   std::string eta_string(int64_t s);
-  size_t bytes_to_mb(size_t s);
 
   template<typename T, typename U> void sort_map_values(std::map<T, U> v,
 							std::vector<U> &out_vect,

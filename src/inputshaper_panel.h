@@ -91,7 +91,6 @@ class InputShaperPanel {
   ButtonContainer emergency_btn;  // hidden: keeps the "Do you want to emergency stop?" confirmation
   bool ximage_fullsized;
   bool yimage_fullsized;
-  json calibrate_output;
   bool measuring_x = false;    // from the tap until the result of the axis arrives or fails
   bool measuring_y = false;
   bool axis_failed = false;    // some axis of the running calibration failed

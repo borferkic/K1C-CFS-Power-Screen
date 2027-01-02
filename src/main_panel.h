@@ -43,8 +43,6 @@ class MainPanel : public NotifyConsumer {
   // when they changed (never while printing), so every update path ends with the macros the UI needs.
   void sync_klipper_macros(json &printer_status);
   PrinterTunePanel& get_tune_panel();
-  // The file picker is not reachable from the Home screen anymore; kept for the screen that will host it.
-  void open_files();
   void open_console();
   void open_macros();
 

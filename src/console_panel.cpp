@@ -200,21 +200,6 @@ ConsolePanel::~ConsolePanel() {
   }
 }
 
-void ConsolePanel::set_back_callback(std::function<void()> callback) {
-  back_callback = callback;
-}
-
-void ConsolePanel::handle_back(lv_event_t *e) {
-  (void)e;
-  if (back_callback) {
-    back_callback();
-  }
-}
-
-lv_obj_t *ConsolePanel::get_container() {
-  return console_cont;
-}
-
 void ConsolePanel::handle_kb_input(lv_event_t *e)
 {
   const lv_event_code_t code = lv_event_get_code(e);

@@ -18,7 +18,6 @@ class SquareButton {
 
   lv_obj_t *get_button();
   void set_icon_color(lv_color_t color);
-  void set_background_visible(bool visible);
   void set_subtitle(const char *text);
   void set_pill(const char *text, lv_color_t dot);
   void hide_pill();

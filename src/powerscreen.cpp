@@ -206,10 +206,6 @@ void PowerScreen::loop() {
   }
 }
 
-std::mutex &PowerScreen::get_lock() {
-    return lv_lock;
-}
-
 void PowerScreen::connect_ws(const std::string &url) {
   init_panel.set_message("Waiting for printer to initialize...");
   init_panel.watch_klipper(ws);

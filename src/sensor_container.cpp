@@ -113,10 +113,6 @@ lv_obj_t *SensorContainer::get_sensor() {
   return sensor_cont;
 }
 
-lv_obj_t *SensorContainer::get_target() {
-  return target_label;
-}
-
 void SensorContainer::set_current_only(lv_coord_t value_width, lv_coord_t right_offset) {
   lv_obj_del(sensor_label);
   sensor_label = NULL;

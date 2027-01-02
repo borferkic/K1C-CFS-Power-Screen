@@ -11,11 +11,6 @@
 #include <mutex>
 #include <string>
 
-struct SharedButton {
-    SharedButton(lv_obj_t *bbtn) : btn(bbtn) {};
-    lv_obj_t *btn;
-};
-
 class PromptPanel : public NotifyConsumer {
     public:
         PromptPanel(KWebSocketClient &ws, std::mutex &lock, lv_obj_t *parent);
@@ -46,7 +41,6 @@ class PromptPanel : public NotifyConsumer {
         void set_manual_widgets_visible(bool visible);
 
         KWebSocketClient &ws;
-        lv_obj_t *promptpanel_cont;
         lv_obj_t *prompt_cont;
         lv_obj_t *flex;
         lv_obj_t *header;

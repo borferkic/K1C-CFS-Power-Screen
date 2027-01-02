@@ -46,7 +46,6 @@ class LimitsPanel : public NotifyConsumer {
     int step = 1;
     int current = 0;
 
-    lv_obj_t *get_slider() { return slider; }
     lv_obj_t *get_off() { return reset; }
     void set_max(int max_range);
     void set_default(int v);

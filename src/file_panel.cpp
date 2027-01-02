@@ -146,14 +146,7 @@ void FilePanel::refresh_view(json &j, const std::string &gcode_path) {
   }
 }
 
-void FilePanel::foreground() {
-  lv_obj_move_foreground(file_cont);
-}
-
 lv_obj_t *FilePanel::get_container() {
   return file_cont;
 }
 
-const char* FilePanel::get_thumbnail_path() {
-  return (const char*)lv_img_get_src(thumbnail);
-}

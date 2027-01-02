@@ -199,16 +199,6 @@ std::string Config::get_thumbnail_path() {
   return get<std::string>("/thumbnail_path");
 }
 
-std::string Config::get_wifi_interface() {
-  return fs::path(get<std::string>("/wpa_supplicant"))
-    .filename()
-    .string();
-}
-
-std::string Config::get_path() {
-    return path;
-}
-
 json &Config::get_json(const std::string &json_path) {
   return data[json::json_pointer(json_path)];
 }

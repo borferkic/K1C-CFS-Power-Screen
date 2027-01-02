@@ -291,10 +291,6 @@ void HomingPanel::move_to(double x, double y) {
   ws.gcode_script(fmt::format("G90\n{}G0 X{:.1f} Y{:.1f} F6000", lift, x, y));
 }
 
-lv_obj_t *HomingPanel::get_container() {
-  return homing_cont;
-}
-
 void HomingPanel::foreground() {
   read_state(State::get_instance()->get_data("/printer_state"_json_pointer));
   refresh();

@@ -31,7 +31,6 @@ class PowerScreen {
   PowerScreen(PowerScreen &o) = delete;
   void operator=(const PowerScreen &) = delete;
 
-  std::mutex &get_lock();
 
   void connect_ws(const std::string &url);
   static PowerScreen *get();

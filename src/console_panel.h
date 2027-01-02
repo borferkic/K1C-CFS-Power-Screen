@@ -15,7 +15,6 @@ class ConsolePanel {
   ConsolePanel(KWebSocketClient &ws, std::mutex &lock, lv_obj_t *parent);
   ~ConsolePanel();
 
-  lv_obj_t *get_container();
   void foreground();
   void handle_kb_input(lv_event_t *e);
   void handle_select_macro(lv_event_t *e);
@@ -25,8 +24,6 @@ class ConsolePanel {
   void handle_clear_input(lv_event_t *e);
   void handle_chip(lv_event_t *e);
   void handle_clear_log(lv_event_t *e);
-  void set_back_callback(std::function<void()> callback);
-  void handle_back(lv_event_t *e);
 
   static void _handle_kb_input(lv_event_t *e) {
     ConsolePanel *panel = (ConsolePanel*)e->user_data;
@@ -41,11 +38,6 @@ class ConsolePanel {
   static void _handle_send_macro(lv_event_t *e) {
     ConsolePanel *panel = (ConsolePanel*)e->user_data;
     panel->handle_send_macro(e);
-  };
-
-  static void _handle_back(lv_event_t *e) {
-    ConsolePanel *panel = (ConsolePanel*)e->user_data;
-    panel->handle_back(e);
   };
 
   static void _handle_chip(lv_event_t *e) {
@@ -81,7 +73,6 @@ class ConsolePanel {
   void refresh_chips(const std::string &prefix);
   std::list<std::string> all_macros;
   std::list<std::string> history;
-  std::function<void()> back_callback;
 };
 
 #endif // __CONSOLE_PANEL_H__

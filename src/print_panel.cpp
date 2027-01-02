@@ -544,19 +544,6 @@ void PrintPanel::subscribe() {
   });
 }
 
-void PrintPanel::foreground() {
-  json &pstat_state = State::get_instance()
-    ->get_data("/printer_state/print_stats/state"_json_pointer);
-  spdlog::debug("print panel print stats {}",
-		pstat_state.is_null() ? "nil" : pstat_state.template get<std::string>());
-    
-  lv_obj_move_foreground(files_cont);
-  refresh_print_button();
-  if (view_mode >= 2 && extra_view) {
-    show_extra(view_mode == 2 ? FilesExtraView::Mode::Timelapse : FilesExtraView::Mode::History);
-  }
-}
-
 void PrintPanel::background() {
   lv_obj_move_background(files_cont);
 }

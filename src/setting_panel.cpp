@@ -46,7 +46,6 @@ LV_IMG_DECLARE(update_img);
 
 LV_IMG_DECLARE(info_img);
 
-LV_IMG_DECLARE(ui_console_img);
 LV_IMG_DECLARE(ui_icon_play);
 
 SettingPanel::SettingPanel(KWebSocketClient &c, std::mutex &l, lv_obj_t *parent)
