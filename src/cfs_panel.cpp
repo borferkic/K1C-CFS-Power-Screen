@@ -734,7 +734,8 @@ void CfsPanel::save_edit() {
   }
   const std::string num(1, static_cast<char>('A' + edit_slot));
   // The same two commands the Creality interface sends: the other fields of the slot follow from the material id.
-  ws.gcode_script(fmt::format("BOX_MODIFY_TN_DATA ADDR={} NUM={} PART=material_type DATA={}", state.box, num,
+  // The firmware drops the first digit, so the id goes after a 1.
+  ws.gcode_script(fmt::format("BOX_MODIFY_TN_DATA ADDR={} NUM={} PART=material_type DATA=1{}", state.box, num,
                               edit_material_id));
   pending.slot = edit_slot;
   pending.material_id = edit_material_id;

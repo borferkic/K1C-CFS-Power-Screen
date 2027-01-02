@@ -4,6 +4,8 @@
 #include "config.h"
 #include "spdlog/spdlog.h"
 
+#include <sys/stat.h>
+
 LV_IMG_DECLARE(ui_icon_play);
 LV_IMG_DECLARE(ui_icon_activity);
 LV_IMG_DECLARE(ui_icon_estop);
@@ -15,6 +17,12 @@ constexpr int GRAPH_X = 30;
 constexpr int GRAPH_Y = 90;
 constexpr int GRAPH_W = 404;
 constexpr int GRAPH_H = 250;
+
+// 0 when the file does not exist.
+time_t file_time(const std::string &path) {
+  struct stat info;
+  return stat(path.c_str(), &info) == 0 ? info.st_mtime : 0;
+}
 }
 
 #define BELTS_PNG "belts_calibration.png"
@@ -170,8 +178,12 @@ void BeltsCalibrationPanel::handle_callback(lv_event_t *event) {
 
     auto screen_width = (double)powerui::overlay_width_px() / 100.0;
     auto screen_height = (double)powerui::overlay_height_px() / 100.0;
-    ws.gcode_script(fmt::format("PS_BELTS_SHAPER_CALIBRATION PNG_OUT_PATH={} PNG_WIDTH={} PNG_HEIGHT={}",
-				png_path, screen_width, screen_height));
+    old_graph_time = file_time(png_path);
+    start_test(calibrate_btn, fmt::format("PS_BELTS_SHAPER_CALIBRATION PNG_OUT_PATH={} PNG_WIDTH={} PNG_HEIGHT={}",
+					  png_path, screen_width, screen_height));
+    if (running_btn == NULL) {  // it could not be sent
+      return;
+    }
 
     // ws.gcode_script(fmt::format("PS_BELTS_SHAPER_CALIBRATION PNG_OUT_PATH={} PNG_WIDTH={} PNG_HEIGHT={} FREQ_START=5 FREQ_END=10",
     // 				png_path, screen_width, screen_height));
@@ -192,11 +204,54 @@ void BeltsCalibrationPanel::handle_callback(lv_event_t *event) {
     if (!KUtils::is_homed()) {
       ws.gcode_script("G28");
     }
-    ws.gcode_script(fmt::format("PS_EXCITATE_AXIS_AT_FREQ FREQUENCY={} AXIS={}", excite_hz, excite_buf));
+    start_test(excite_btn, fmt::format("PS_EXCITATE_AXIS_AT_FREQ FREQUENCY={} AXIS={}", excite_hz, excite_buf));
 
   } else if (btn == stop_btn || btn == emergency_btn.get_container()) {
     emergency_stop();
   }
+}
+
+// Klipper queues the commands: another tap would repeat the whole test, so both buttons wait for the end.
+void BeltsCalibrationPanel::start_test(lv_obj_t *btn, const std::string &script) {
+  running_btn = btn;
+  lv_obj_add_state(calibrate_btn, LV_STATE_DISABLED);
+  lv_obj_add_state(excite_btn, LV_STATE_DISABLED);
+  lv_label_set_text(lv_obj_get_child(btn, 1), btn == calibrate_btn ? "Measuring..." : "Exciting...");
+
+  const json cmd = {{ "script", script }};
+  const int sent = ws.send_jsonrpc("printer.gcode.script", cmd, [this, btn](json &j) {
+    std::lock_guard<std::mutex> lock(lv_lock);
+    if (running_btn != btn) {
+      return;
+    }
+    if (j.contains("error")) {
+      fail_test();
+    } else if (btn == excite_btn) {  // Shake Belts ends with the line that tells that the graph is ready
+      end_test();
+    }
+  });
+  if (sent < 0) {
+    fail_test();
+  }
+}
+
+void BeltsCalibrationPanel::end_test() {
+  running_btn = NULL;
+  lv_obj_clear_state(calibrate_btn, LV_STATE_DISABLED);
+  lv_obj_clear_state(excite_btn, LV_STATE_DISABLED);
+  lv_label_set_text(lv_obj_get_child(calibrate_btn, 1), "Shake Belts");
+  lv_label_set_text(lv_obj_get_child(excite_btn, 1), "Excite");
+  lv_obj_add_flag(spinner, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_background(spinner);
+  if (lv_img_get_src(graph) == NULL) {
+    lv_obj_clear_flag(graph_hint, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+void BeltsCalibrationPanel::fail_test() {
+  end_test();
+  powerui::confirm_dialog("Belts / Shake failed", "The test did not finish. Open the Console to see the error.", "OK",
+			  powerui::ActionKind::Outline, []() {});
 }
 
 void BeltsCalibrationPanel::emergency_stop() {
@@ -250,10 +305,18 @@ void BeltsCalibrationPanel::handle_macro_response(json &j) {
   if (!v.is_null()) {
     std::string resp = v.template get<std::string>();
     std::lock_guard<std::mutex> lock(lv_lock);
-    if (resp.rfind("// Command {ps_belts_calibration} finished", 0) == 0) {
+    if (running_btn == calibrate_btn && resp.rfind("// Command {ps_belts_calibration} timed out", 0) == 0) {
+      fail_test();
+    } else if (resp.rfind("// Command {ps_belts_calibration} finished", 0) == 0) {
       spdlog::trace("belts calbiration finished");
       auto config_root = KUtils::get_root_path("config");
       auto png_path = fmt::format("{}/{}", config_root.length() > 0 ? config_root : "/tmp" , BELTS_PNG);
+
+      // It also says "finished" when the script fails: then the graph is still the old one.
+      if (running_btn == calibrate_btn && KUtils::is_running_local() && file_time(png_path) == old_graph_time) {
+	fail_test();
+	return;
+      }
 
       png_path = 
 	fmt::format("A:{}", KUtils::is_running_local()
@@ -263,8 +326,8 @@ void BeltsCalibrationPanel::handle_macro_response(json &j) {
       lv_img_set_src(graph, png_path.c_str());
       fit_graph();
       lv_obj_clear_flag(graph, LV_OBJ_FLAG_HIDDEN);
-      lv_obj_add_flag(spinner, LV_OBJ_FLAG_HIDDEN);
-      lv_obj_move_background(spinner);
+      lv_obj_add_flag(graph_hint, LV_OBJ_FLAG_HIDDEN);
+      end_test();
     }
   }
 }

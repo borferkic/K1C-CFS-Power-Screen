@@ -293,14 +293,23 @@ void InputShaperPanel::handle_callback(lv_event_t *event) {
     bool x_requested = lv_obj_has_state(x_switch, LV_STATE_CHECKED);
     bool y_requested = lv_obj_has_state(y_switch, LV_STATE_CHECKED);
 
+    if (!x_requested && !y_requested) {
+      powerui::confirm_dialog("No axis selected", "Turn on X, Y or both to calibrate.", "OK",
+			      powerui::ActionKind::Outline, []() {});
+      return;
+    }
+
     if ((x_requested || y_requested) && !KUtils::is_homed()) {
       ws.gcode_script("G28");
     }
 
+    axis_failed = false;
+    measuring_x = x_requested;
+    measuring_y = y_requested;
+    refresh_actions();
+
     if (x_requested) {
       // ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=X NAME=x FREQ_START={} FREQ_END={}\nM400", 5, 10));
-      ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=X NAME=x\nM400"));
-
       // free src      
       lv_img_set_src(xgraph, NULL);
       // hack to color in empty space.
@@ -310,12 +319,11 @@ void InputShaperPanel::handle_callback(lv_event_t *event) {
       lv_obj_add_flag(xgraph_cont, LV_OBJ_FLAG_HIDDEN);      
       lv_obj_clear_flag(xspinner, LV_OBJ_FLAG_HIDDEN);
       lv_obj_move_foreground(xspinner);
+      start_axis('x');
     }
 
     if (y_requested) {
       // ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=Y NAME=y FREQ_START={} FREQ_END={}\nM400", 5, 10));
-      ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=Y NAME=y\nM400"));
-
       // free src
       lv_img_set_src(ygraph, NULL);
       // hack to color in empty space.
@@ -325,6 +333,7 @@ void InputShaperPanel::handle_callback(lv_event_t *event) {
       lv_obj_add_flag(ygraph_cont, LV_OBJ_FLAG_HIDDEN);
       lv_obj_clear_flag(yspinner, LV_OBJ_FLAG_HIDDEN);
       lv_obj_move_foreground(yspinner);
+      start_axis('y');
     }
     // ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=X NAME=x FREQ_START={} FREQ_END={}\nM400\nTEST_RESONANCES AXIS=Y NAME=y FREQ_START={} FREQ_END={}\nM400", 5, 10, 5, 10));
     // ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=X NAME=x FREQ_START={} FREQ_END={}\nM400", 5, 10));
@@ -348,6 +357,74 @@ void InputShaperPanel::handle_callback(lv_event_t *event) {
 
   } else if (btn == stop_btn || btn == emergency_btn.get_container()) {
     emergency_stop();
+  }
+}
+
+void InputShaperPanel::start_axis(char axis) {
+  const json cmd = {{ "script", axis == 'x' ? "TEST_RESONANCES AXIS=X NAME=x\nM400" : "TEST_RESONANCES AXIS=Y NAME=y\nM400" }};
+  const int sent = ws.send_jsonrpc("printer.gcode.script", cmd, [this, axis](json &j) {
+    if (j.contains("error")) {
+      std::lock_guard<std::mutex> lock(lv_lock);
+      finish_axis(axis, false);
+    }
+  });
+  if (sent < 0) {
+    finish_axis(axis, false);
+  }
+}
+
+// Gets the recommended shaper from the measured data. The result arrives as a console line.
+void InputShaperPanel::analyze_axis(char axis, const std::string &params) {
+  analyzing.push_back(axis);
+  const json cmd = {{ "script", fmt::format("RUN_SHELL_COMMAND CMD=ps_input_shaper PARAMS={:?}", params) }};
+  ws.send_jsonrpc("printer.gcode.script", cmd, [this, axis](json &j) {
+    if (j.contains("error")) {
+      std::lock_guard<std::mutex> lock(lv_lock);
+      analyzing.erase(std::remove(analyzing.begin(), analyzing.end(), axis), analyzing.end());
+      finish_axis(axis, false);
+    }
+  });
+}
+
+void InputShaperPanel::finish_axis(char axis, bool ok) {
+  bool &measuring = axis == 'x' ? measuring_x : measuring_y;
+  if (!measuring) {
+    return;
+  }
+  measuring = false;
+  axis_failed = axis_failed || !ok;
+  refresh_actions();
+  if (axis_failed && !measuring_x && !measuring_y) {
+    powerui::confirm_dialog("Input Shaper failed", "An axis has no result. Open the Console to see the error.", "OK",
+			    powerui::ActionKind::Outline, []() {});
+  }
+}
+
+void InputShaperPanel::end_calibration() {
+  measuring_x = false;
+  measuring_y = false;
+  analyzing.clear();
+  refresh_actions();
+}
+
+// Klipper queues the commands: another tap would repeat the whole test, and Save would restart Klipper at its end.
+void InputShaperPanel::refresh_actions() {
+  const bool measuring = measuring_x || measuring_y;
+  for (lv_obj_t *btn : {calibrate_btn, save_btn}) {
+    if (measuring) {
+      lv_obj_add_state(btn, LV_STATE_DISABLED);
+    } else {
+      lv_obj_clear_state(btn, LV_STATE_DISABLED);
+    }
+  }
+  lv_label_set_text(lv_obj_get_child(calibrate_btn, 1), measuring ? "Measuring..." : "Calibrate");
+  if (!measuring_x) {
+    lv_obj_add_flag(xspinner, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_background(xspinner);
+  }
+  if (!measuring_y) {
+    lv_obj_add_flag(yspinner, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_background(yspinner);
   }
 }
 
@@ -389,8 +466,7 @@ void InputShaperPanel::handle_macro_response(json &j) {
 	    lv_obj_move_foreground(xoutput);
 	  }
 	  
-	  lv_obj_add_flag(xspinner, LV_OBJ_FLAG_HIDDEN);
-	  lv_obj_move_background(xspinner);
+	  finish_axis('x', true);
 
 	} else if (Y_DATA == fn) {
 	  if (graph_requested && !axis_png.is_null()) {
@@ -416,8 +492,7 @@ void InputShaperPanel::handle_macro_response(json &j) {
 	    lv_obj_move_foreground(youtput);
 	  }
 
-	  lv_obj_add_flag(yspinner, LV_OBJ_FLAG_HIDDEN);
-	  lv_obj_move_background(yspinner);
+	  finish_axis('y', true);
 	}
       }
 
@@ -430,7 +505,7 @@ void InputShaperPanel::handle_macro_response(json &j) {
 	? fmt::format("{} -o {} -w {} -l {}", Y_DATA, png_path, screen_width, screen_height)
 	: Y_DATA;
 
-      ws.gcode_script(fmt::format("RUN_SHELL_COMMAND CMD=ps_input_shaper PARAMS={:?}", arg));
+      analyze_axis('y', arg);
 
     } else if ("// Resonances data written to " X_DATA " file" == resp) {
       auto config_root = KUtils::get_root_path("config");
@@ -441,7 +516,14 @@ void InputShaperPanel::handle_macro_response(json &j) {
 	? fmt::format("{} -o {} -w {} -l {}", X_DATA, png_path, screen_width, screen_height)
 	: X_DATA;
 
-      ws.gcode_script(fmt::format("RUN_SHELL_COMMAND CMD=ps_input_shaper PARAMS={:?}", arg));
+      analyze_axis('x', arg);
+
+    } else if (!analyzing.empty() && (resp.rfind("// Command {ps_input_shaper} finished", 0) == 0
+				      || resp.rfind("// Command {ps_input_shaper} timed out", 0) == 0)) {
+      // It also says "finished" when the script fails: without a result by now, the axis failed.
+      const char axis = analyzing.front();
+      analyzing.pop_front();
+      finish_axis(axis, false);
     }
   }
 }

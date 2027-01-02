@@ -21,6 +21,8 @@ class PidTunePanel : public NotifyConsumer {
   void foreground();
   void consume(json &j);
   void handle_callback(lv_event_t *event);
+  // Call with the LVGL lock held. Also used after a lost connection: the answer to the tune never arrives.
+  void set_tuning(bool tuning);
 
   static void _handle_callback(lv_event_t *event) {
     PidTunePanel *panel = (PidTunePanel*)event->user_data;
@@ -43,7 +45,6 @@ class PidTunePanel : public NotifyConsumer {
                   const std::vector<int> &options, int default_option);
   void refresh_start(HeaterCard &c);
   void set_printing(bool printing);
-  void set_tuning(bool tuning);
   void start_tune(HeaterCard &card);
   int selected_target(HeaterCard &card);
 

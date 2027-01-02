@@ -5,6 +5,7 @@
 #include "button_container.h"
 #include "lvgl/lvgl.h"
 
+#include <ctime>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -19,6 +20,8 @@ class BeltsCalibrationPanel {
   void handle_image_clicked(lv_event_t *event);
   void handle_macro_response(json &j);
   void handle_update_slider(lv_event_t *event);
+  // Call with the LVGL lock held. Also used after a lost connection: the answer never arrives.
+  void end_test();
 
   static void _handle_callback(lv_event_t *event) {
     BeltsCalibrationPanel *panel = (BeltsCalibrationPanel*)event->user_data;
@@ -54,7 +57,11 @@ class BeltsCalibrationPanel {
   lv_obj_t *stop_btn;
   ButtonContainer emergency_btn;  // hidden: keeps the "Do you want to emergency stop?" confirmation
   bool image_fullsized;
+  lv_obj_t *running_btn = NULL;  // button of the running test (Shake Belts or Excite), NULL when idle
+  time_t old_graph_time = 0;     // date of the graph before the test: the same date after it means it failed
 
+  void start_test(lv_obj_t *btn, const std::string &script);
+  void fail_test();
   void fit_graph();
   void show_frequency();
   void emergency_stop();

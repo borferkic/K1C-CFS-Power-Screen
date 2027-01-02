@@ -166,6 +166,13 @@ PowerPanel& PrinterTunePanel::get_power_panel() {
   return power_panel;
 }
 
+void PrinterTunePanel::end_calibrations() {
+  bedmesh_panel.end_calibration();
+  inputshaper_panel.end_calibration();
+  belts_calibration_panel.end_test();
+  pid_tune_panel.set_tuning(false);
+}
+
 void PrinterTunePanel::init(json &j) {
   limits_panel.init(j);
   pid_tune_panel.init(j);

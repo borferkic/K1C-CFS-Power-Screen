@@ -5,6 +5,7 @@
 #include "button_container.h"
 #include "lvgl/lvgl.h"
 
+#include <deque>
 #include <vector>
 #include <mutex>
 
@@ -18,6 +19,8 @@ class InputShaperPanel {
   void handle_image_clicked(lv_event_t *event);
   void handle_macro_response(json &j);
   void handle_update_slider(lv_event_t *event);
+  // Call with the LVGL lock held. Also used after a lost connection: the answers never arrive.
+  void end_calibration();
   
   static void _handle_callback(lv_event_t *event) {
     InputShaperPanel *panel = (InputShaperPanel*)event->user_data;
@@ -89,6 +92,15 @@ class InputShaperPanel {
   bool ximage_fullsized;
   bool yimage_fullsized;
   json calibrate_output;
+  bool measuring_x = false;    // from the tap until the result of the axis arrives or fails
+  bool measuring_y = false;
+  bool axis_failed = false;    // some axis of the running calibration failed
+  std::deque<char> analyzing;  // axes sent to the shell command, in the order Klipper runs them
+
+  void start_axis(char axis);
+  void analyze_axis(char axis, const std::string &params);
+  void finish_axis(char axis, bool ok);
+  void refresh_actions();
 
   void emergency_stop();
   void toggle_graph(lv_obj_t *graph_cont, lv_obj_t *graph, lv_obj_t *axis_card, bool &fullsized);

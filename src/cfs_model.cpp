@@ -1,6 +1,7 @@
 #include "cfs_model.h"
 #include "spdlog/spdlog.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
@@ -131,7 +132,10 @@ int parse_len(const std::string &s) {
 Slot parse_slot(const json &box_obj, int i) {
   Slot slot;
   const std::string vender = str_at(box_obj.value("vender", json()), i);
-  const std::string mat = str_at(box_obj.value("material_type", json()), i);
+  std::string mat = str_at(box_obj.value("material_type", json()), i);
+  if (mat.size() == 6 && std::all_of(mat.begin(), mat.end(), [](unsigned char c) { return std::isdigit(c); })) {
+    mat.erase(0, 1);  // the CFS reports one digit before the id of the database: "101001" is "01001"
+  }
   const std::string col = str_at(box_obj.value("color_value", json()), i);
   slot.remain_len = parse_len(str_at(box_obj.value("remain_len", json()), i));
   slot.has_color = parse_color(col, slot.color);

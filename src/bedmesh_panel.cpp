@@ -109,6 +109,7 @@ BedMeshPanel::BedMeshPanel(KWebSocketClient &c, std::mutex &l)
   lv_obj_add_event_cb(mesh_table, &BedMeshPanel::_mesh_draw_cb, LV_EVENT_DRAW_PART_BEGIN, this);
 
   mesh_hint = powerui::label(mesh_card, "No mesh loaded", &lv_font_montserrat_16, muted);
+  lv_obj_set_style_text_align(mesh_hint, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(mesh_hint, LV_ALIGN_CENTER, 0, 0);
   lv_obj_set_pos(powerui::label(mesh_card, "Blue = low \u2022 grey = average \u2022 red = high", &lv_font_montserrat_14, muted), px(16), px(346));
   mesh_stats_label = powerui::label(mesh_card, "", &lv_font_montserrat_14, fg);
@@ -137,6 +138,7 @@ BedMeshPanel::BedMeshPanel(KWebSocketClient &c, std::mutex &l)
                             &BedMeshPanel::_handle_callback, this);
 
   ws.register_notify_update(this);
+  ws.register_method_callback("notify_gcode_response", "BedMeshPanel", [this](json &j) { handle_gcode_response(j); });
 }
 
 BedMeshPanel::~BedMeshPanel() {
@@ -189,7 +191,7 @@ void BedMeshPanel::refresh_views(json &bm) {
 }
 
 void BedMeshPanel::refresh_mesh() {
-  const bool loaded = !mesh.empty() && !mesh[0].empty();
+  const bool loaded = !calibrating && !mesh.empty() && !mesh[0].empty();
   for (lv_obj_t *obj : {mesh_table, range_badge, mesh_stats_label}) {
     if (loaded) {
       lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
@@ -199,6 +201,12 @@ void BedMeshPanel::refresh_mesh() {
   }
   if (!loaded) {
     lv_label_set_text(mesh_title, "Bed mesh");
+    std::string hint = calibrating ? "Measuring the bed..." : "No mesh loaded";
+    if (calibrating && !probed_points.empty()) {
+      hint += total_points > 0 ? fmt::format("\n{} / {}", probed_points.size(), total_points)
+                               : fmt::format("\n{} points", probed_points.size());
+    }
+    lv_label_set_text(mesh_hint, hint.c_str());
     lv_obj_clear_flag(mesh_hint, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_state(save_btn, LV_STATE_DISABLED);
     return;
@@ -303,8 +311,69 @@ void BedMeshPanel::foreground() {
   powerui::overlay_open("Bed Mesh", [this]() { lv_obj_move_background(cont); });
 }
 
+void BedMeshPanel::start_calibration() {
+  const json count = State::get_instance()->get_data("/printer_state/configfile/settings/bed_mesh/probe_count"_json_pointer);
+  const bool known = count.is_array() && !count.empty() && count.front().is_number() && count.back().is_number();
+  total_points = known ? count.front().get<int>() * count.back().get<int>() : 0;
+  probed_points.clear();
+  calibrating = true;
+  lv_obj_add_state(calibrate_btn, LV_STATE_DISABLED);
+  refresh_mesh();
+
+  const json cmd = {{ "script", "G28 X Y Z\nBED_MESH_CALIBRATE" }};
+  const int sent = ws.send_jsonrpc("printer.gcode.script", cmd, [this](json &j) {
+    std::lock_guard<std::mutex> lock(lv_lock);
+    if (!calibrating) {
+      return;
+    }
+    end_calibration();
+    if (j.contains("error")) {
+      powerui::confirm_dialog("Bed mesh failed", "The bed was not measured. Open the Console to see the error.",
+                              "OK", powerui::ActionKind::Outline, []() {});
+    }
+  });
+  if (sent < 0) {
+    end_calibration();
+  }
+}
+
+void BedMeshPanel::end_calibration() {
+  calibrating = false;
+  lv_obj_clear_state(calibrate_btn, LV_STATE_DISABLED);
+  refresh_mesh();
+}
+
+// Klipper tells every point: "// probe at 1.000,1.000 is z=0.032437". The K1C repeats the line of each point.
+void BedMeshPanel::handle_gcode_response(json &j) {
+  const json &line = j["/params/0"_json_pointer];
+  if (!line.is_string()) {
+    return;
+  }
+  const std::string text = line.get<std::string>();
+  const std::string prefix = "// probe at ";
+  if (text.rfind(prefix, 0) != 0) {
+    return;
+  }
+  std::lock_guard<std::mutex> lock(lv_lock);
+  if (calibrating && probed_points.insert(text.substr(prefix.size(), text.find(" is ") - prefix.size())).second) {
+    refresh_mesh();
+  }
+}
+
+// Klipper queues the commands: a tap while it measures would run later, and another calibration clears the new mesh.
+bool BedMeshPanel::blocked_by_calibration() {
+  if (calibrating) {
+    powerui::confirm_dialog("Measuring the bed", "Wait until the calibration finishes.", "OK",
+                            powerui::ActionKind::Outline, []() {});
+  }
+  return calibrating;
+}
+
 void BedMeshPanel::handle_callback(lv_event_t *event) {
   lv_obj_t *btn = lv_event_get_current_target(event);
+  if (blocked_by_calibration()) {
+    return;
+  }
   if (btn == save_btn) {
     spdlog::trace("mesh save pressed");
     if (KUtils::blocked_by_print("Saving a profile")) {  // it restarts Klipper
@@ -328,8 +397,7 @@ void BedMeshPanel::handle_callback(lv_event_t *event) {
     if (KUtils::blocked_by_print("Bed mesh calibration")) {
       return;
     }
-    ws.gcode_script("G28 X Y Z\nBED_MESH_CALIBRATE");
-
+    start_calibration();
   }
 }
 
@@ -338,6 +406,9 @@ void BedMeshPanel::handle_profile(lv_event_t *e) {
   const bool is_row = lv_obj_get_parent(target) == profile_list;
   const uint32_t index = lv_obj_get_index(is_row ? target : lv_obj_get_parent(target));
   if (index >= profile_names.size()) {
+    return;
+  }
+  if (blocked_by_calibration()) {
     return;
   }
   const std::string name = profile_names[index];

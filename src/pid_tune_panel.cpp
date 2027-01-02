@@ -155,7 +155,6 @@ void PidTunePanel::foreground() {
   auto st = s->get_data("/printer_state/print_stats/state"_json_pointer);
   const std::string state = st.is_string() ? st.template get<std::string>() : "";
   set_printing(state == "printing" || state == "paused");
-  set_tuning(false);
 
   for (HeaterCard *c : {&hotend, &bed_card}) {
     auto t = s->get_data(json::json_pointer(fmt::format("/printer_state/{}/temperature", c->heater)));
@@ -204,10 +203,21 @@ void PidTunePanel::start_tune(HeaterCard &c) {
     spdlog::debug("pid tune: {}", script);
     set_tuning(true);
     json params = {{"script", script}};
-    ws.send_jsonrpc("printer.gcode.script", params, [this](json &) {
+    const int sent = ws.send_jsonrpc("printer.gcode.script", params, [this](json &j) {
       std::lock_guard<std::mutex> lock(lv_lock);
+      if (!tuning) {
+        return;
+      }
       set_tuning(false);
+      // Saving the result restarts Klipper, and Moonraker may answer that with a 503: it is not a failure.
+      if (j.contains("error") && j.value("/error/code"_json_pointer, 0) != 503) {
+        confirm_dialog("PID tune failed", "The result was not saved. Open the Console to see the error.", "OK",
+                       ActionKind::Outline, []() {});
+      }
     });
+    if (sent < 0) {
+      set_tuning(false);
+    }
   });
 }
 

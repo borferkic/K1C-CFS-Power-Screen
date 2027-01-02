@@ -6,6 +6,7 @@
 #include "lvgl/lvgl.h"
 
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,8 @@ class BedMeshPanel : public NotifyConsumer {
   void handle_prompt_cancel(lv_event_t *event);
   void handle_kb_input(lv_event_t *e);
   void mesh_draw_cb(lv_event_t *e);
+  // Call with the LVGL lock held. Also used after a lost connection: the answer to the calibration never arrives.
+  void end_calibration();
 
   static void _handle_callback(lv_event_t *event) {
     BedMeshPanel *panel = (BedMeshPanel*)event->user_data;
@@ -56,6 +59,9 @@ class BedMeshPanel : public NotifyConsumer {
   };
 
  private:
+  void start_calibration();
+  void handle_gcode_response(json &j);
+  bool blocked_by_calibration();
   void refresh_mesh();
   void refresh_profiles(const json &profiles);
 
@@ -65,7 +71,7 @@ class BedMeshPanel : public NotifyConsumer {
   lv_obj_t *mesh_title;
   lv_obj_t *range_badge;
   lv_obj_t *mesh_table;
-  lv_obj_t *mesh_hint;     // shown while no profile is loaded
+  lv_obj_t *mesh_hint;     // shown while no profile is loaded or the bed is being measured
   lv_obj_t *mesh_stats_label;
   lv_obj_t *profile_list;
   lv_obj_t *profile_info;
@@ -76,6 +82,9 @@ class BedMeshPanel : public NotifyConsumer {
   lv_obj_t *input;
   lv_obj_t *kb;
   std::vector<std::string> profile_names;  // one per row of the list
+  bool calibrating = false;            // from the tap until Moonraker answers that it ended or failed
+  std::set<std::string> probed_points;  // positions measured so far by the running calibration
+  int total_points = 0;                // 0 when the configuration does not tell
   double mesh_average = 0;
   std::string active_profile;
   std::vector<std::vector<double>> mesh;

@@ -24,6 +24,8 @@ class PrinterTunePanel {
   BedMeshPanel &get_bedmesh_panel();
   PowerPanel &get_power_panel();
   void init(json &j);
+  // After a lost connection, with the LVGL lock held: the answers to the running calibrations never arrive.
+  void end_calibrations();
   // Receives the machine.device_power.devices response (websocket thread).
   void set_power_devices(json &j);
   void handle_callback(lv_event_t *event);

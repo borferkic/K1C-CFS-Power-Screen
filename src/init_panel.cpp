@@ -154,6 +154,7 @@ void InitPanel::disconnected(KWebSocketClient &ws) {
   spdlog::debug("init panel disconnected");
   KUtils::reset_filament_move();
   std::lock_guard<std::mutex> lock(lv_lock);
+  main_panel.get_tune_panel().end_calibrations();
   lv_obj_clear_flag(cont, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(cont);
 }
