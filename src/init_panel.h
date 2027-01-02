@@ -31,11 +31,9 @@ class InitPanel {
 
   KWebSocketClient *ws = NULL;
   bool asking_unfinished = false;  // the question stays on the screen when Klipper restarts
-  lv_obj_t *error_card = NULL;  // "Klipper stopped": why, and the buttons to restart it
+  lv_obj_t *error_card = NULL;  // "Klipper stopped": why, and the button to restart it
   lv_obj_t *error_text = NULL;
   lv_obj_t *close_btn = NULL;
-  lv_obj_t *restart_btn = NULL;
-  lv_obj_t *firmware_btn = NULL;
   lv_obj_t *cont;
   lv_obj_t *spinner;
   lv_obj_t *label;

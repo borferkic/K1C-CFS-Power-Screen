@@ -89,9 +89,9 @@ void InitPanel::build_error_card() {
   lv_obj_set_width(error_text, px(w - 48));
 
   lv_event_cb_t cb = [](lv_event_t *e) { ((InitPanel *)e->user_data)->handle_error_button(e); };
-  close_btn = action_button(error_card, NULL, "Close", ActionKind::Outline, 24, h - 70, 176, 50, cb, this);
-  restart_btn = action_button(error_card, NULL, "Restart Klipper", ActionKind::Outline, 212, h - 70, 176, 50, cb, this);
-  firmware_btn = action_button(error_card, NULL, "Restart Firmware", ActionKind::Primary, 400, h - 70, 176, 50, cb, this);
+  close_btn = action_button(error_card, NULL, "Close", ActionKind::Outline, 24, h - 70, 268, 50, cb, this);
+  // Only this restart gets out of a shutdown, and it also reads the configuration again.
+  action_button(error_card, NULL, "Restart Firmware", ActionKind::Primary, 308, h - 70, 268, 50, cb, this);
 }
 
 void InitPanel::handle_error_button(lv_event_t *event) {
@@ -102,7 +102,7 @@ void InitPanel::handle_error_button(lv_event_t *event) {
   }
   lv_obj_clear_flag(cont, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(cont);
-  ws->send_jsonrpc(btn == restart_btn ? "printer.restart" : "printer.firmware_restart");
+  ws->send_jsonrpc("printer.firmware_restart");
 }
 
 void InitPanel::watch_klipper(KWebSocketClient &client) {
