@@ -6,7 +6,6 @@
 #include "bedmesh_panel.h"
 #include "inputshaper_panel.h"
 #include "belts_calibration_panel.h"
-#include "tmc_tune_panel.h"
 #include "tmc_status_panel.h"
 #include "pid_tune_panel.h"
 #include "square_button.h"
@@ -36,7 +35,6 @@ class PrinterTunePanel {
   KWebSocketClient &ws;
   lv_obj_t *cont;
   std::mutex &lv_lock;
-  bool tmc_tune_available;
   bool tmc_status_available;
   // How "Nozzle Clean" runs: 0 = not available, 1 = BOX_NOZZLE_CLEAN (CFS), 2 = Power Script brush macro.
   int nozzle_clean_mode;
@@ -45,7 +43,6 @@ class PrinterTunePanel {
   LimitsPanel limits_panel;
   InputShaperPanel inputshaper_panel;
   BeltsCalibrationPanel belts_calibration_panel;
-  TmcTunePanel tmc_tune_panel;
   TmcStatusPanel tmc_status_panel;
   PidTunePanel pid_tune_panel;
   SquareButton bedmesh_btn;
@@ -53,7 +50,6 @@ class PrinterTunePanel {
   SquareButton inputshaper_btn;
   SquareButton belts_calibration_btn;
   SquareButton limits_btn;
-  SquareButton tmc_tune_btn;
   SquareButton tmc_status_btn;
   SquareButton console_btn;
   SquareButton pid_tune_btn;

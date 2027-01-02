@@ -8,18 +8,14 @@ LV_IMG_DECLARE(ui_console_img);
 
 #include <algorithm>
 #include <cctype>
-#include <experimental/filesystem>
 #include <utility>
 #include <vector>
-
-namespace fs = std::experimental::filesystem;
 
 LV_IMG_DECLARE(bedmesh_img);
 LV_IMG_DECLARE(fine_tune_img);
 LV_IMG_DECLARE(ui_resonance_img);
 LV_IMG_DECLARE(ui_belts_img);
 LV_IMG_DECLARE(limit_img);
-LV_IMG_DECLARE(motor_img);
 LV_IMG_DECLARE(chart_img);
 
 LV_IMG_DECLARE(cooldown_img);
@@ -29,7 +25,6 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   : ws(c)
   , cont(lv_obj_create(parent))
   , lv_lock(l)
-  , tmc_tune_available(false)
   , tmc_status_available(false)
   , nozzle_clean_mode(0)
   , bedmesh_panel(c, l)
@@ -37,7 +32,6 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   , limits_panel(c, l)
   , inputshaper_panel(c, l)
   , belts_calibration_panel(c, l)
-  , tmc_tune_panel(c)
   , tmc_status_panel(c, l)
   , pid_tune_panel(c, l)
   , bedmesh_btn(cont, &bedmesh_img, "Bed Mesh", &PrinterTunePanel::_handle_callback, this, true)
@@ -45,7 +39,6 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   , inputshaper_btn(cont, &ui_resonance_img, "Input Shaper", &PrinterTunePanel::_handle_callback, this, true)
   , belts_calibration_btn(cont, &ui_belts_img, "Belts / Shake", &PrinterTunePanel::_handle_callback, this, true)
   , limits_btn(cont, &limit_img, "Limits", &PrinterTunePanel::_handle_callback, this, true)
-  , tmc_tune_btn(cont, &motor_img, "TMC Autotune", &PrinterTunePanel::_handle_callback, this, true)
   , tmc_status_btn(cont, &chart_img, "TMC Metrics", &PrinterTunePanel::_handle_callback, this, true)
   , console_btn(cont, &ui_console_img, "Console", &PrinterTunePanel::_handle_callback, this, true)
   , pid_tune_btn(cont, &cooldown_img, "PID Tune", &PrinterTunePanel::_handle_callback, this, true)
@@ -56,7 +49,6 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   inputshaper_btn.set_subtitle("Resonance");
   belts_calibration_btn.set_subtitle("Belt tension");
   limits_btn.set_subtitle("Speed, accel");
-  tmc_tune_btn.set_subtitle("Motor drivers");
   tmc_status_btn.set_subtitle("Driver stats");
   console_btn.set_subtitle("G-code");
   pid_tune_btn.set_subtitle("Hotend and bed");
@@ -66,8 +58,6 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
 
   lv_obj_clear_flag(cont, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_size(cont, LV_PCT(100), LV_PCT(100));
-
-  tmc_tune_btn.disable();
 
   // Same background as the other screens.
   lv_obj_set_style_bg_color(cont, lv_color_hex(powerui::COLOR_BG), LV_PART_MAIN);
@@ -90,8 +80,7 @@ void PrinterTunePanel::relayout() {
     {{&inputshaper_btn, true}, {&belts_calibration_btn, true}, {&pid_tune_btn, true}},
     {{&limits_btn, true},
      {&tmc_status_btn, tmc_status_available},
-     {&console_btn, true},
-     {&tmc_tune_btn, tmc_tune_available}},
+     {&console_btn, true}},
   };
 
   // Three tiles per row. Three rows fill the panel; with more, it scrolls.
@@ -125,7 +114,7 @@ void PrinterTunePanel::relayout() {
   } else {
     lv_obj_clear_flag(cont, LV_OBJ_FLAG_SCROLLABLE);
   }
-  spdlog::debug("calibrations: {} buttons (tmc_tune={}, tmc_status={})", slot, tmc_tune_available, tmc_status_available);
+  spdlog::debug("calibrations: {} buttons (tmc_status={})", slot, tmc_status_available);
 }
 
 PrinterTunePanel::~PrinterTunePanel() {
@@ -158,16 +147,6 @@ void PrinterTunePanel::init(json &j) {
 
   // TODO: handle remote powerscreen instance
   State *s = State::get_instance();
-  tmc_tune_available = false;
-  auto kp = s->get_data("/printer_info/klipper_path"_json_pointer);
-  if (!kp.is_null()) {
-    auto p = fs::path(kp.template get<std::string>()) / "klippy/extras/motor_database.cfg";
-    if (fs::exists(p)) {
-      tmc_tune_available = true;
-      tmc_tune_btn.enable();
-      tmc_tune_panel.init(j, p);
-    }
-  }
 
   // TMC Metrics needs the powerscreen_module_loader section, which registers the _PS_LOAD_MODULE command
   // (a Python command: it is neither a macro nor a Klipper object), or the tmcstatus module already loaded.
@@ -218,9 +197,6 @@ void PrinterTunePanel::handle_callback(lv_event_t *event) {
     } else if (btn == limits_btn.get_button()) {
       spdlog::trace("limits pressed");
       limits_panel.foreground();
-    } else if (btn == tmc_tune_btn.get_button()) {
-      spdlog::trace("tmc auto tune pressed");
-      tmc_tune_panel.foreground();
     } else if (btn == tmc_status_btn.get_button()) {
       spdlog::trace("tmc metrics pressed");
       tmc_status_panel.foreground();
