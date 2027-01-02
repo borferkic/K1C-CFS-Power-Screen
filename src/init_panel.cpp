@@ -51,6 +51,78 @@ InitPanel::InitPanel(MainPanel &mp, BedMeshPanel &bmp, std::mutex& l)
   label = powerui::label(cont, waiting ? "Waiting for printer to initialize..."
                                        : "Welcome to PowerScreen. Use the Setting Panel to add your printers.",
                          &lv_font_montserrat_16, lv_color_hex(COLOR_FG));
+  build_error_card();
+}
+
+void InitPanel::build_error_card() {
+  using namespace powerui;
+  const int w = 600, h = 260;
+  error_card = card(lv_scr_act(), 0, 0, w, h);
+  lv_obj_align(error_card, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_add_flag(error_card, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_style_border_color(error_card, lv_color_hex(COLOR_DESTRUCTIVE), 0);
+  lv_obj_set_style_border_opa(error_card, LV_OPA_40, 0);
+  lv_obj_set_pos(powerui::label(error_card, "Klipper stopped", &lv_font_montserrat_20, lv_color_hex(COLOR_DESTRUCTIVE)),
+                 px(24), px(20));
+
+  // The reason can be long (a configuration error): it scrolls.
+  lv_obj_t *box = plain(error_card);
+  lv_obj_add_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_scroll_dir(box, LV_DIR_VER);
+  lv_obj_set_pos(box, px(24), px(56));
+  lv_obj_set_size(box, px(w - 48), px(h - 56 - 86));
+  error_text = powerui::label(box, "", &lv_font_montserrat_16, lv_color_hex(COLOR_FG));
+  lv_label_set_long_mode(error_text, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(error_text, px(w - 48));
+
+  lv_event_cb_t cb = [](lv_event_t *e) { ((InitPanel *)e->user_data)->handle_error_button(e); };
+  close_btn = action_button(error_card, NULL, "Close", ActionKind::Outline, 24, h - 70, 176, 50, cb, this);
+  restart_btn = action_button(error_card, NULL, "Restart Klipper", ActionKind::Outline, 212, h - 70, 176, 50, cb, this);
+  firmware_btn = action_button(error_card, NULL, "Restart Firmware", ActionKind::Primary, 400, h - 70, 176, 50, cb, this);
+}
+
+void InitPanel::handle_error_button(lv_event_t *event) {
+  lv_obj_t *btn = lv_event_get_current_target(event);
+  lv_obj_add_flag(error_card, LV_OBJ_FLAG_HIDDEN);
+  if (btn == close_btn) {
+    return;
+  }
+  lv_obj_clear_flag(cont, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(cont);
+  ws->send_jsonrpc(btn == restart_btn ? "printer.restart" : "printer.firmware_restart");
+}
+
+void InitPanel::watch_klipper(KWebSocketClient &client) {
+  ws = &client;
+  // Klipper tells every failed command with a "!!" line, whoever sent it.
+  client.register_method_callback("notify_gcode_response", "InitPanel", [this](json &j) {
+    const json &line = j["/params/0"_json_pointer];
+    if (line.is_string() && line.get<std::string>().rfind("!!", 0) == 0) {
+      std::lock_guard<std::mutex> lock(lv_lock);
+      powerui::error_notice(KUtils::klipper_error_text(line.get<std::string>().substr(2)));
+    }
+  });
+  client.register_method_callback("notify_klippy_shutdown", "InitPanel", [this](json &) { ask_klipper_state(); });
+}
+
+void InitPanel::ask_klipper_state() {
+  ws->send_jsonrpc("printer.info", [this](json &j) { show_klipper_state(j["/result"_json_pointer]); });
+}
+
+// `info` has the state of Klipper and its reason. Only an error or a shutdown is shown.
+void InitPanel::show_klipper_state(const json &info) {
+  const std::string state = info.is_object() ? info.value("state", "") : "";
+  if (state != "error" && state != "shutdown") {
+    return;
+  }
+  const std::string reason = KUtils::klipper_error_text(info.value("state_message", ""));
+  spdlog::warn("klipper {}: {}", state, reason);
+  std::lock_guard<std::mutex> lock(lv_lock);
+  lv_label_set_text(error_text, reason.c_str());
+  lv_obj_add_flag(cont, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_clear_flag(error_card, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(error_card);
 }
 
 InitPanel::~InitPanel() {
@@ -64,6 +136,21 @@ void InitPanel::connected(KWebSocketClient &ws) {
   spdlog::debug("init panel connected");
   State *state = State::get_instance();
   state->reset();
+
+  // Moonraker does not tell when Klipper fails to start: ask while the notice is on the screen.
+  if (!polling) {
+    polling = true;
+    ws.loop()->setInterval(3000, [this](hv::TimerID) {
+      bool waiting = false;
+      {
+        std::lock_guard<std::mutex> lock(lv_lock);
+        waiting = !lv_obj_has_flag(cont, LV_OBJ_FLAG_HIDDEN);
+      }
+      if (waiting && this->ws->isConnected()) {
+        ask_klipper_state();
+      }
+    });
+  }
 
   ws.send_jsonrpc("printer.objects.list", [this, &ws](json& d) {
     State *state = State::get_instance();
@@ -137,10 +224,14 @@ void InitPanel::connected(KWebSocketClient &ws) {
 			    this->bedmesh_panel.refresh_views_with_lock(
 									data["/result/status/bed_mesh"_json_pointer]);
 			    spdlog::debug("done init");
-			    std::lock_guard<std::mutex> lock(this->lv_lock);
-			    lv_obj_add_flag(this->cont, LV_OBJ_FLAG_HIDDEN);
-			    lv_obj_move_background(this->cont);
-					
+			    {
+			      std::lock_guard<std::mutex> lock(this->lv_lock);
+			      lv_obj_add_flag(this->cont, LV_OBJ_FLAG_HIDDEN);
+			      lv_obj_move_background(this->cont);
+			      lv_obj_add_flag(this->error_card, LV_OBJ_FLAG_HIDDEN);
+			    }
+			    // It also answers when Klipper is already stopped.
+			    show_klipper_state(data["/result/status/webhooks"_json_pointer]);
 			  });
 	}
   });
@@ -155,6 +246,7 @@ void InitPanel::disconnected(KWebSocketClient &ws) {
   KUtils::reset_filament_move();
   std::lock_guard<std::mutex> lock(lv_lock);
   main_panel.get_tune_panel().end_calibrations();
+  lv_obj_add_flag(error_card, LV_OBJ_FLAG_HIDDEN);
   lv_obj_clear_flag(cont, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(cont);
 }

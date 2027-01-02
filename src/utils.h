@@ -52,6 +52,8 @@ namespace KUtils {
   void run_homed(KWebSocketClient &ws, const std::string &script, const std::string &action);
   // Allows a new load or unload after a lost connection: the answer to the running one never arrives.
   void reset_filament_move();
+  // Readable text of a Klipper error. Creality wraps it: {"code":"key852", "msg":"...", "values": []} -> "... (key852)".
+  std::string klipper_error_text(const std::string &raw);
   std::string to_title(std::string s);
   std::string eta_string(int64_t s);
   size_t bytes_to_mb(size_t s);

@@ -336,6 +336,44 @@ namespace KUtils {
                             [&ws, script]() { send_filament_move(ws, "G28\n" + script); });
   }
 
+  std::string klipper_error_text(const std::string &raw) {
+    // Not a JSON parser on purpose: the text may have line breaks inside, or come without its end.
+    const auto field = [&raw](const std::string &name) {
+      const size_t key = raw.find("\"" + name + "\"");
+      const size_t colon = key == std::string::npos ? key : raw.find(':', key);
+      const size_t start = colon == std::string::npos ? colon : raw.find('"', colon);
+      return start == std::string::npos ? start : start + 1;
+    };
+    const auto trim = [](std::string &s, const char *chars) {
+      s.erase(0, std::min(s.find_first_not_of(chars), s.size()));
+      s.erase(s.find_last_not_of(chars) + 1);
+    };
+    std::string text = raw;
+    std::string code;
+    const size_t msg = field("msg");
+    if (raw.find('{') != std::string::npos && msg != std::string::npos) {
+      const size_t values = raw.find("\"values\"", msg);
+      text = raw.substr(msg, values == std::string::npos ? values : values - msg);
+      trim(text, " \n,}");
+      if (!text.empty() && text.back() == '"') {
+        text.pop_back();
+      }
+      const size_t start = field("code");
+      if (start != std::string::npos) {
+        code = raw.substr(start, raw.find('"', start) - start);
+      }
+    }
+    for (const auto &escape : {std::make_pair("\\n", "\n"), std::make_pair("\\\"", "\"")}) {
+      for (size_t at = text.find(escape.first); at != std::string::npos; at = text.find(escape.first, at + 1)) {
+        text.replace(at, 2, escape.second);
+      }
+    }
+    // Klipper's advice to type RESTART or FIRMWARE_RESTART: the screen has buttons for that.
+    text = text.substr(0, text.find("Once the underlying issue"));
+    trim(text, " \n");
+    return code.empty() ? text : fmt::format("{} ({})", text, code);
+  }
+
   std::string to_title(std::string s) {
     bool last = true;
     for (char& c : s) {

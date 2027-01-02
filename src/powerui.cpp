@@ -425,6 +425,36 @@ void confirm_dialog(const char *title, const char *message, const char *confirm_
   action_button(dlg, NULL, confirm_text, kind, w - 24 - 196, h - 74, 196, 50, &confirm_clicked, overlay);
 }
 
+void error_notice(const std::string &text) {
+  static lv_obj_t *notice = NULL;
+  static lv_obj_t *message = NULL;
+  static lv_timer_t *timer = NULL;
+  if (notice == NULL) {
+    notice = card(lv_layer_top(), 0, 0, 560, 0);
+    lv_obj_set_height(notice, LV_SIZE_CONTENT);
+    lv_obj_align(notice, LV_ALIGN_BOTTOM_MID, 0, -px(12));
+    lv_obj_set_style_pad_all(notice, px(14), 0);
+    lv_obj_set_style_bg_color(notice, lv_color_hex(COLOR_DESTRUCTIVE_BG), 0);
+    lv_obj_set_style_border_color(notice, lv_color_hex(COLOR_DESTRUCTIVE), 0);
+    lv_obj_set_style_border_opa(notice, LV_OPA_40, 0);
+    lv_obj_add_event_cb(notice, [](lv_event_t *e) { lv_obj_add_flag(lv_event_get_current_target(e), LV_OBJ_FLAG_HIDDEN); },
+                        LV_EVENT_CLICKED, NULL);
+    message = label(notice, "", &lv_font_montserrat_16, lv_color_hex(COLOR_FG));
+    lv_label_set_long_mode(message, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(message, px(560 - 28));
+    timer = lv_timer_create([](lv_timer_t *t) {
+      lv_obj_add_flag((lv_obj_t *)t->user_data, LV_OBJ_FLAG_HIDDEN);
+      lv_timer_pause(t);
+    }, 8000, notice);
+  }
+  constexpr size_t MAX_CHARS = 200;
+  lv_label_set_text(message, (text.size() > MAX_CHARS ? text.substr(0, MAX_CHARS) + "..." : text).c_str());
+  lv_obj_clear_flag(notice, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(notice);
+  lv_timer_reset(timer);
+  lv_timer_resume(timer);
+}
+
 namespace {
 struct ChoiceData {
   std::function<void(int)> on_pick;

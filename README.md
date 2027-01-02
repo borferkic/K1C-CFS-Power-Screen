@@ -156,7 +156,7 @@ It is recommended to restart the printer after removing PowerScreen.
 - `MANUAL M600` button in the extrusion panel.
 - Manual filament change dialog adapted to the K1C screen.
 - `PS_UNLOAD_FILAMENT` and `PS_LOAD_FILAMENT` actions.
-  - The filament cut uses the cutter X position and speed of the `[box]` section of `box.cfg` (`cut_pos_x`, `cut_velocity`), so it hits as softly as the CFS's own cut. If those values are missing it falls back to X42 and 8000 mm/min. The cut stays at Y225.2.
+  - The filament cut uses the cutter X position and speed of the `[box]` section of `box.cfg` (`cut_pos_x`, `cut_velocity`), so it hits as softly as the CFS's own cut. If those values are missing it falls back to X42 and 8000 mm/min. The Y of the cut is `cut_pos_y` + `cut_pos_offset` (Y224.1), the same as the CFS.
   - The bed lowers at 10 mm/s (`F600`) before cutting or loading, the speed the CFS module uses.
   - After a pause, once the nozzle is wiped, `PS_LOAD_FILAMENT` heats the nozzle to 10 °C under the print temperature saved by the pause and waits there. If no temperature was saved, it does nothing.
 - Green `RESUME` action (`PS_RESUME`): heats to the print temperature, purges 5 mm in the purge tray, leaves the tray in a straight line and resumes the print.
@@ -338,7 +338,7 @@ Se recomienda reiniciar la impresora después de quitar PowerScreen.
 - Botón `MANUAL M600` en el panel de extrusión.
 - Diálogo de cambio manual de filamento adaptado a la pantalla de la K1C.
 - Acciones `PS_UNLOAD_FILAMENT` y `PS_LOAD_FILAMENT`.
-  - El corte del filamento usa la posición X y la velocidad del cortador de la sección `[box]` de `box.cfg` (`cut_pos_x`, `cut_velocity`), así que golpea tan suave como el corte propio del CFS. Si faltan esos valores usa X42 y 8000 mm/min. El corte se mantiene en Y225.2.
+  - El corte del filamento usa la posición X y la velocidad del cortador de la sección `[box]` de `box.cfg` (`cut_pos_x`, `cut_velocity`), así que golpea tan suave como el corte propio del CFS. Si faltan esos valores usa X42 y 8000 mm/min. La Y del corte es `cut_pos_y` + `cut_pos_offset` (Y224.1), la misma que usa el CFS.
   - La cama baja a 10 mm/s (`F600`) antes de cortar o cargar, la velocidad que usa el módulo del CFS.
   - Tras una pausa, y una vez limpiada la boquilla, `PS_LOAD_FILAMENT` calienta la boquilla a 10 °C por debajo de la temperatura de impresión que guardó la pausa y espera ahí. Si no hay temperatura guardada, no hace nada.
 - Acción `RESUME` en color verde (`PS_RESUME`): calienta a la temperatura de impresión, purga 5 mm en la bandeja, sale de la bandeja en línea recta y reanuda la impresión.

@@ -119,6 +119,9 @@ lv_obj_t *action_button(lv_obj_t *parent, const lv_img_dsc_t *icon_src, const ch
 void confirm_dialog(const char *title, const char *message, const char *confirm_text, ActionKind kind,
                     std::function<void()> on_confirm, const char *dismiss_text = "Cancel");
 
+// Short error notice at the bottom of the screen. It closes by itself or when touched; a new one replaces it.
+void error_notice(const std::string &text);
+
 // Narrow modal list (dimmed background): title, an X button and one row per option. `on_pick` receives the index of the
 // touched row. Touching the X or anywhere outside the card closes the dialog without calling `on_pick`.
 // `selected` (optional) is the index of the current option, drawn with the green accent.

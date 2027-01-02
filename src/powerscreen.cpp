@@ -218,6 +218,7 @@ std::mutex &PowerScreen::get_lock() {
 
 void PowerScreen::connect_ws(const std::string &url) {
   init_panel.set_message("Waiting for printer to initialize...");
+  init_panel.watch_klipper(ws);
   ws.connect(url.c_str(),
    [this]() { init_panel.connected(ws); },
    [this]() { init_panel.disconnected(ws); });
