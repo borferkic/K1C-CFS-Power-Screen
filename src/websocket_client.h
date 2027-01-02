@@ -8,6 +8,7 @@
 #include <map>
 #include <vector>
 #include <atomic>
+#include <mutex>
 #include <functional>
 
 using json = nlohmann::json;
@@ -20,6 +21,10 @@ class KWebSocketClient : public hv::WebSocketClient {
   int connect(const char* url,
 	      std::function<void()> connected,
 	      std::function<void()> disconnected);
+
+  // Runs what arrived since the last call. Only the screen thread calls it, without lv_lock: the handlers take it.
+  void process_events();
+  bool is_online() const { return online; }
 
   void register_notify_update(NotifyConsumer *consumer);
   void unregister_notify_update(NotifyConsumer *consumer);
@@ -38,6 +43,16 @@ class KWebSocketClient : public hv::WebSocketClient {
 				std::function<void(json&)> cb);
   
  private:
+  void post(std::function<void()> event);
+  void handle_message(json &j, const std::function<void()> &connected, const std::function<void()> &disconnected);
+  int send_text(const std::string &text);
+
+  // The connection has its own thread. It only leaves here what it receives, so everything below, and the data of the
+  // printer, belongs to the screen thread.
+  std::mutex events_lock;
+  std::vector<std::function<void()>> events;
+  bool online = false;
+
   std::map<uint32_t, std::function<void(json&)>> callbacks;
   std::map<uint32_t, NotifyConsumer*> consumers;
   std::vector<NotifyConsumer*> notify_consumers;

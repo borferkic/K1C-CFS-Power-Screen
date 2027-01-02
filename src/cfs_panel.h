@@ -94,7 +94,6 @@ class CfsPanel {
   lv_obj_t *detail_slot_label;
   lv_obj_t *detail_name;
   lv_obj_t *detail_info;
-  lv_obj_t *detail_remain;
   lv_obj_t *detail_edit_btn;
   cfs::State state;
   int selected;

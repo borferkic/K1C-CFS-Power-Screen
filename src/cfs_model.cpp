@@ -117,18 +117,6 @@ bool parse_color(const std::string &raw, uint32_t &out) {
   return true;
 }
 
-int parse_len(const std::string &s) {
-  if (s.empty() || s[0] == '-') {
-    return -1;
-  }
-  for (char c : s) {
-    if (!std::isdigit(static_cast<unsigned char>(c))) {
-      return -1;
-    }
-  }
-  return std::atoi(s.c_str());
-}
-
 Slot parse_slot(const json &box_obj, int i) {
   Slot slot;
   const std::string vender = str_at(box_obj.value("vender", json()), i);
@@ -137,7 +125,6 @@ Slot parse_slot(const json &box_obj, int i) {
     mat.erase(0, 1);  // the CFS reports one digit before the id of the database: "101001" is "01001"
   }
   const std::string col = str_at(box_obj.value("color_value", json()), i);
-  slot.remain_len = parse_len(str_at(box_obj.value("remain_len", json()), i));
   slot.has_color = parse_color(col, slot.color);
 
   // A real material id (not "unknown"/"-1") makes the slot Defined; a color alone, or any "unknown" field, means a
@@ -253,7 +240,7 @@ bool same(const State &a, const State &b) {
     const Slot &x = a.slots[i];
     const Slot &y = b.slots[i];
     if (x.kind != y.kind || x.name != y.name || x.material != y.material || x.brand != y.brand
-        || x.has_color != y.has_color || x.color != y.color || x.remain_len != y.remain_len
+        || x.has_color != y.has_color || x.color != y.color
         || x.material_id != y.material_id) {
       return false;
     }

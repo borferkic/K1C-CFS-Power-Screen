@@ -175,6 +175,7 @@ void PowerScreen::loop() {
 #endif
 
   while (1) {
+    ws.process_events();
     lv_lock.lock();
     lv_timer_handler();
 #if !defined(SIMULATOR)

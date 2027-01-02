@@ -475,6 +475,8 @@ void WifiPanel::handle_action(lv_event_t *e) {
 }
 
 void WifiPanel::handle_wpa_event(const std::string &event) {
+  // It comes from the Wi-Fi thread: the screen uses the same list and the same socket.
+  std::lock_guard<std::mutex> lock(lv_lock);
   if (event.rfind("<3>CTRL-EVENT-SCAN-RESULTS", 0) == 0) {
     spdlog::trace("got scan result event");
     std::istringstream f(wpa_event.send_command("SCAN_RESULTS"));
@@ -505,7 +507,6 @@ void WifiPanel::handle_wpa_event(const std::string &event) {
       }
     }
 
-    std::lock_guard<std::mutex> lock(lv_lock);
     networks.clear();
     for (const auto &entry : best) {
       networks.push_back(entry.second);
@@ -514,7 +515,6 @@ void WifiPanel::handle_wpa_event(const std::string &event) {
     update_status();
     lv_obj_add_flag(spinner, LV_OBJ_FLAG_HIDDEN);
   } else if (event.rfind("<3>CTRL-EVENT-CONNECTED", 0) == 0) {
-    std::lock_guard<std::mutex> lock(lv_lock);
     if (find_current_network()) {
       if (!pending_ssid.empty() && cur_network == pending_ssid) {
         finish_attempt(true, NULL);
@@ -524,7 +524,6 @@ void WifiPanel::handle_wpa_event(const std::string &event) {
       lv_obj_add_flag(spinner, LV_OBJ_FLAG_HIDDEN);
     }
   } else if (event.rfind("<3>CTRL-EVENT-SSID-TEMP-DISABLED", 0) == 0 && event.find("reason=WRONG_KEY") != std::string::npos) {
-    std::lock_guard<std::mutex> lock(lv_lock);
     if (!pending_id.empty() && event.find(fmt::format(" id={} ", pending_id)) != std::string::npos) {
       finish_attempt(false, "The password is not correct.");
     }

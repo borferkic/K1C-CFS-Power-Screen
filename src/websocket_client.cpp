@@ -33,62 +33,26 @@ int KWebSocketClient::connect(const char* url,
   spdlog::debug("websocket connecting");
   // set callbacks
   onopen = [this, connected]() {
-    const HttpResponsePtr& resp = getHttpResponse();
-    spdlog::debug("onopen {}", resp->body.c_str());
-    connected();
+    spdlog::debug("onopen");
+    post([this, connected]() {
+      online = true;
+      connected();
+    });
   };
   onmessage = [this, connected, disconnected](const std::string &msg) {
     // if (msg.find("notify_proc_stat_update") == std::string::npos) {
     //   spdlog::trace("onmessage(type={} len={}): {}", opcode() == WS_OPCODE_TEXT ? "text" : "binary",
     // 	     (int)msg.size(), msg);
     // }
-    auto j = json::parse(msg);
-
-    if (j.contains("id")) {
-      // XXX: get rid of consumers and use function ptrs for callback
-      const auto &entry = consumers.find(j["id"]);
-      if (entry != consumers.end()) {
-        entry->second->consume(j);
-        consumers.erase(entry);
-      }
-
-      const auto &cb_entry = callbacks.find(j["id"]);
-      if (cb_entry != callbacks.end()) {
-        cb_entry->second(j);
-        callbacks.erase(cb_entry);
-      }
-    }
-
-    if (j.contains("method")) {
-      std::string method = j["method"].template get<std::string>();
-      if ("notify_status_update" == method) {
-        for (const auto &entry : notify_consumers) {
-          entry->consume(j);
-        }
-      }  //  else if ("notify_gcode_response" == method) {
-      // 	for (const auto &gcode_cb : gcode_resp_cbs) {
-      // 	  gcode_cb(j);
-      // 	}
-      // }
-      else if ("notify_klippy_disconnected" == method) {
-        disconnected();
-      } else if ("notify_klippy_ready" == method) {
-        connected();
-      }
-
-      for (const auto &entry : method_resp_cbs) {
-        if (method == entry.first) {
-          for (const auto &handler_entry : entry.second) {
-            handler_entry.second(j);
-          }
-        }
-      }
-    }
+    post([this, connected, disconnected, j = json::parse(msg)]() mutable { handle_message(j, connected, disconnected); });
   };
 
-  onclose = [disconnected]() {
+  onclose = [this, disconnected]() {
     spdlog::debug("onclose");
-    disconnected();
+    post([this, disconnected]() {
+      online = false;
+      disconnected();
+    });
   };
 
   // ping
@@ -104,6 +68,75 @@ int KWebSocketClient::connect(const char* url,
   http_headers headers;
   return open(url, headers);
 };
+
+void KWebSocketClient::post(std::function<void()> event) {
+  std::lock_guard<std::mutex> lock(events_lock);
+  events.push_back(std::move(event));
+}
+
+void KWebSocketClient::process_events() {
+  std::vector<std::function<void()>> received;
+  {
+    std::lock_guard<std::mutex> lock(events_lock);
+    received.swap(events);
+  }
+  for (auto &event : received) {
+    event();
+  }
+}
+
+void KWebSocketClient::handle_message(json &j, const std::function<void()> &connected,
+				      const std::function<void()> &disconnected) {
+  if (j.contains("id")) {
+    // XXX: get rid of consumers and use function ptrs for callback
+    const auto &entry = consumers.find(j["id"]);
+    if (entry != consumers.end()) {
+      entry->second->consume(j);
+      consumers.erase(entry);
+    }
+
+    const auto &cb_entry = callbacks.find(j["id"]);
+    if (cb_entry != callbacks.end()) {
+      cb_entry->second(j);
+      callbacks.erase(cb_entry);
+    }
+  }
+
+  if (j.contains("method")) {
+    std::string method = j["method"].template get<std::string>();
+    if ("notify_status_update" == method) {
+      for (const auto &entry : notify_consumers) {
+        entry->consume(j);
+      }
+    }  //  else if ("notify_gcode_response" == method) {
+    // 	for (const auto &gcode_cb : gcode_resp_cbs) {
+    // 	  gcode_cb(j);
+    // 	}
+    // }
+    else if ("notify_klippy_disconnected" == method) {
+      disconnected();
+    } else if ("notify_klippy_ready" == method) {
+      connected();
+    }
+
+    for (const auto &entry : method_resp_cbs) {
+      if (method == entry.first) {
+        for (const auto &handler_entry : entry.second) {
+          handler_entry.second(j);
+        }
+      }
+    }
+  }
+}
+
+// The connection thread sends it: it replaces the channel when it reconnects.
+int KWebSocketClient::send_text(const std::string &text) {
+  if (!online) {
+    return -1;
+  }
+  loop()->runInLoop([this, text]() { send(text); });
+  return 0;
+}
 
 int KWebSocketClient::send_jsonrpc(const std::string &method,
 				   const json &params,
@@ -168,7 +201,7 @@ int KWebSocketClient::send_jsonrpc(const std::string &method,
   rpc["id"] = id++;
 
   spdlog::debug("send_jsonrpc: {}", rpc.dump());
-  return send(rpc.dump());
+  return send_text(rpc.dump());
 }
 
 int KWebSocketClient::send_jsonrpc(const std::string &method) {
@@ -178,7 +211,7 @@ int KWebSocketClient::send_jsonrpc(const std::string &method) {
   rpc["id"] = id++;
 
   spdlog::debug("send_jsonrpc: {}", rpc.dump());
-  return send(rpc.dump());
+  return send_text(rpc.dump());
 }
 
 int KWebSocketClient::gcode_script(const std::string &gcode) {

@@ -102,13 +102,8 @@ std::string slot_subtitle(const cfs::Slot &s) {
       return "No spool";
     case cfs::SlotKind::Unset:
       return "Spool loaded";
-    case cfs::SlotKind::Defined: {
-      std::string text = s.material;
-      if (s.remain_len >= 0) {
-        text += (text.empty() ? "" : ", ") + std::to_string(s.remain_len) + " m";
-      }
-      return text.empty() ? std::string("Spool loaded") : text;
-    }
+    case cfs::SlotKind::Defined:
+      return s.material.empty() ? std::string("Spool loaded") : s.material;
   }
   return std::string();
 }
@@ -151,7 +146,6 @@ CfsPanel::CfsPanel(KWebSocketClient &c, std::mutex &l)
   , detail_slot_label(NULL)
   , detail_name(NULL)
   , detail_info(NULL)
-  , detail_remain(NULL)
   , detail_edit_btn(NULL)
   , selected(0)
   , user_selected(false)
@@ -238,17 +232,14 @@ CfsPanel::CfsPanel(KWebSocketClient &c, std::mutex &l)
   detail_spool = cfs_ui::spool_create(detail_card, 84, lv_color_hex(COLOR_CARD), 0);
   lv_obj_set_pos(detail_spool, px(36), px(56));
   detail_slot_label = label(detail_card, "", &lv_font_montserrat_14, lv_color_hex(COLOR_MUTED));
-  lv_obj_set_pos(detail_slot_label, px(152), px(40));
+  lv_obj_set_pos(detail_slot_label, px(152), px(52));
   detail_name = label(detail_card, "", &lv_font_montserrat_24, lv_color_hex(COLOR_FG));
   lv_obj_set_width(detail_name, px(330));
   lv_label_set_long_mode(detail_name, LV_LABEL_LONG_DOT);
-  lv_obj_set_pos(detail_name, px(152), px(64));
+  lv_obj_set_pos(detail_name, px(152), px(76));
   detail_info = label(detail_card, "", &lv_font_montserrat_14, lv_color_hex(COLOR_MUTED));
   lv_obj_set_width(detail_info, px(340));
-  lv_obj_set_pos(detail_info, px(152), px(104));
-  detail_remain = label(detail_card, "", &lv_font_montserrat_14, lv_color_hex(COLOR_MUTED));
-  lv_obj_set_width(detail_remain, px(340));
-  lv_obj_set_pos(detail_remain, px(152), px(130));
+  lv_obj_set_pos(detail_info, px(152), px(116));
   detail_edit_btn = action_button(detail_card, NULL, "Edit slot", ActionKind::Outline, 520, 70, 168, 48,
                                   [](lv_event_t *e) {
                                     CfsPanel *p = static_cast<CfsPanel *>(e->user_data);
@@ -520,7 +511,6 @@ void CfsPanel::refresh() {
       break;
   }
   lv_label_set_text(detail_info, info.c_str());
-  lv_label_set_text(detail_remain, sel.remain_len >= 0 ? (std::to_string(sel.remain_len) + " m remaining").c_str() : "");
   if (sel.kind == cfs::SlotKind::Empty) {
     lv_obj_add_flag(detail_edit_btn, LV_OBJ_FLAG_HIDDEN);
   } else {

@@ -28,7 +28,6 @@ class InitPanel {
   void show_klipper_state(const json &info);
 
   KWebSocketClient *ws = NULL;
-  bool polling = false;
   lv_obj_t *error_card = NULL;  // "Klipper stopped": why, and the buttons to restart it
   lv_obj_t *error_text = NULL;
   lv_obj_t *close_btn = NULL;

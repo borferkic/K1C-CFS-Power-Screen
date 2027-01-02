@@ -22,7 +22,6 @@ struct Slot {
   std::string brand;     // "Creality"
   bool has_color = false;
   uint32_t color = 0;    // 0xRRGGBB
-  int remain_len = -1;   // meters, -1 when unknown
 };
 
 struct State {

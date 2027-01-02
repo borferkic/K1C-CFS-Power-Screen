@@ -104,6 +104,13 @@ void InitPanel::watch_klipper(KWebSocketClient &client) {
     }
   });
   client.register_method_callback("notify_klippy_shutdown", "InitPanel", [this](json &) { ask_klipper_state(); });
+  // Moonraker does not tell when Klipper fails to start: ask while the notice is on the screen.
+  lv_timer_create([](lv_timer_t *t) {
+    InitPanel *panel = (InitPanel *)t->user_data;
+    if (panel->ws->is_online() && !lv_obj_has_flag(panel->cont, LV_OBJ_FLAG_HIDDEN)) {
+      panel->ask_klipper_state();
+    }
+  }, 3000, this);
 }
 
 void InitPanel::ask_klipper_state() {
@@ -136,21 +143,6 @@ void InitPanel::connected(KWebSocketClient &ws) {
   spdlog::debug("init panel connected");
   State *state = State::get_instance();
   state->reset();
-
-  // Moonraker does not tell when Klipper fails to start: ask while the notice is on the screen.
-  if (!polling) {
-    polling = true;
-    ws.loop()->setInterval(3000, [this](hv::TimerID) {
-      bool waiting = false;
-      {
-        std::lock_guard<std::mutex> lock(lv_lock);
-        waiting = !lv_obj_has_flag(cont, LV_OBJ_FLAG_HIDDEN);
-      }
-      if (waiting && this->ws->isConnected()) {
-        ask_klipper_state();
-      }
-    });
-  }
 
   ws.send_jsonrpc("printer.objects.list", [this, &ws](json& d) {
     State *state = State::get_instance();
