@@ -35,7 +35,6 @@ class PrinterTunePanel {
   KWebSocketClient &ws;
   lv_obj_t *cont;
   std::mutex &lv_lock;
-  bool tmc_status_available;
   // How "Nozzle Clean" runs: 0 = not available, 1 = BOX_NOZZLE_CLEAN (CFS), 2 = Power Script brush macro.
   int nozzle_clean_mode;
   BedMeshPanel bedmesh_panel;

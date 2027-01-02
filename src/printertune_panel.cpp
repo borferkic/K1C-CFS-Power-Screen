@@ -25,7 +25,6 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   : ws(c)
   , cont(lv_obj_create(parent))
   , lv_lock(l)
-  , tmc_status_available(false)
   , nozzle_clean_mode(0)
   , bedmesh_panel(c, l)
   , finetune_panel(finetune)
@@ -49,7 +48,7 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   inputshaper_btn.set_subtitle("Resonance");
   belts_calibration_btn.set_subtitle("Belt tension");
   limits_btn.set_subtitle("Speed, accel");
-  tmc_status_btn.set_subtitle("Driver stats");
+  tmc_status_btn.set_subtitle("Motor drivers");
   console_btn.set_subtitle("G-code");
   pid_tune_btn.set_subtitle("Hotend and bed");
   nozzle_clean_btn.set_subtitle("Asks first");
@@ -79,7 +78,7 @@ void PrinterTunePanel::relayout() {
     {{&finetune_btn, true}, {&bedmesh_btn, true}, {&nozzle_clean_btn, nozzle_clean_mode != 0}},
     {{&inputshaper_btn, true}, {&belts_calibration_btn, true}, {&pid_tune_btn, true}},
     {{&limits_btn, true},
-     {&tmc_status_btn, tmc_status_available},
+     {&tmc_status_btn, true},
      {&console_btn, true}},
   };
 
@@ -114,7 +113,7 @@ void PrinterTunePanel::relayout() {
   } else {
     lv_obj_clear_flag(cont, LV_OBJ_FLAG_SCROLLABLE);
   }
-  spdlog::debug("calibrations: {} buttons (tmc_status={})", slot, tmc_status_available);
+  spdlog::debug("calibrations: {} buttons", slot);
 }
 
 PrinterTunePanel::~PrinterTunePanel() {
@@ -148,14 +147,7 @@ void PrinterTunePanel::init(json &j) {
   // TODO: handle remote powerscreen instance
   State *s = State::get_instance();
 
-  // TMC Metrics needs the powerscreen_module_loader section, which registers the _PS_LOAD_MODULE command
-  // (a Python command: it is neither a macro nor a Klipper object), or the tmcstatus module already loaded.
-  tmc_status_available = false;
   nozzle_clean_mode = 0;
-  auto &printer_config = s->get_data("/printer_state/configfile/config"_json_pointer);
-  if (printer_config.is_object() && printer_config.contains("powerscreen_module_loader")) {
-    tmc_status_available = true;
-  }
   auto &objects = s->get_data("/printer_objs/objects"_json_pointer);
   if (objects.is_array()) {
     for (auto &o : objects) {
@@ -164,9 +156,6 @@ void PrinterTunePanel::init(json &j) {
       }
       std::string name = o.template get<std::string>();
       std::transform(name.begin(), name.end(), name.begin(), ::tolower);
-      if (name == "tmcstatus") {
-        tmc_status_available = true;
-      }
       if (name == "box") {
         nozzle_clean_mode = 1;
       } else if (name == "gcode_macro ps_nocfs_clean_brush" && nozzle_clean_mode == 0) {

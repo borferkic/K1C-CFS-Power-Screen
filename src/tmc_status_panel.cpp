@@ -2,122 +2,131 @@
 #include "powerui.h"
 #include "spdlog/spdlog.h"
 
-LV_IMG_DECLARE(chart_img);
+using namespace powerui;
 
-
-TmcStatusPanel::TmcStatusPanel(KWebSocketClient &c,
-			      std::mutex &lock)
-  : NotifyConsumer(lock)
+TmcStatusPanel::TmcStatusPanel(KWebSocketClient &c, std::mutex &l)
+  : NotifyConsumer(l)
   , ws(c)
   , cont(lv_obj_create(lv_scr_act()))
-  , top(lv_obj_create(cont))
-  , toggle(lv_switch_create(top))
+  , motors{{"tmc2209 stepper_x", "X motor"},
+           {"tmc2209 stepper_y", "Y motor"},
+           {"tmc2209 stepper_z", "Z motor"},
+           {"tmc2209 extruder", "Extruder"}}
 {
   lv_obj_move_background(cont);
-  powerui::style_overlay_root(cont);
-  lv_obj_add_flag(cont, LV_OBJ_FLAG_SCROLLABLE);  // one card per motor: the list scrolls
-  const int gap = (int)(12 * powerui::overlay_width_scale());
-  lv_obj_set_style_pad_all(cont, gap, 0);
-  lv_obj_set_style_pad_row(cont, gap, 0);
+  style_overlay_root(cont);
 
-  lv_obj_set_flex_flow(cont, LV_FLEX_FLOW_COLUMN);
+  for (int i = 0; i < 4; i++) {
+    build_card(motors[i], i % 2 == 0 ? 12 : 374, i < 2 ? 12 : 212);
+  }
+  lv_obj_t *note = label(cont, "Read only. Klipper reads each motor that is on once per second.",
+                         &lv_font_montserrat_12, lv_color_hex(COLOR_MUTED));
+  lv_obj_set_pos(note, px(14), px(412));
 
-  lv_obj_set_size(top, LV_PCT(100), LV_SIZE_CONTENT);
-  lv_obj_set_style_bg_color(top, lv_color_hex(powerui::COLOR_CARD), 0);
-  lv_obj_set_style_bg_opa(top, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(top, 10, 0);
-  lv_obj_set_style_border_width(top, 1, 0);
-  lv_obj_set_style_border_color(top, lv_color_hex(powerui::COLOR_WHITE), 0);
-  lv_obj_set_style_border_opa(top, LV_OPA_10, 0);
-  lv_obj_set_style_pad_all(top, gap, 0);
-  lv_obj_clear_flag(top, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_t *l = lv_label_create(top);
-  lv_label_set_text(l, "Experimental, disabled by default. Turn it on when you need it. "
-		    "For in-depth detail, refer to the TMC driver datasheet.");
-  lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
-  lv_obj_set_style_text_color(l, lv_color_hex(powerui::COLOR_MUTED), 0);
-  lv_obj_set_width(l, LV_PCT(75));
-  lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
-
-  powerui::style_switch(toggle);
-  lv_obj_align(toggle, LV_ALIGN_RIGHT_MID, 0, 0);
-  lv_obj_clear_state(toggle, LV_STATE_CHECKED);
-
-  lv_obj_add_event_cb(toggle, [](lv_event_t *e) {
-    lv_event_code_t code = lv_event_get_code(e);
-    lv_obj_t * obj = lv_event_get_target(e);
-    if(code == LV_EVENT_VALUE_CHANGED) {
-      TmcStatusPanel *p = (TmcStatusPanel*)e->user_data;      
-      if (lv_obj_has_state(obj, LV_STATE_CHECKED)) {
-	p->ws.gcode_script("_PS_LOAD_MODULE SECTION=tmcstatus");
-      } else {
-	p->ws.gcode_script("_PS_UNLOAD_MODULE SECTION=tmcstatus");
-      }
-    }
-  }, LV_EVENT_VALUE_CHANGED, this);
-
-
-  hint = powerui::empty_state(cont, &chart_img, "Motor driver metrics are off",
-                              "Turn on the switch to see, for each motor, its current (i_rms) and its load (sg_result) live. "
-                              "Useful to spot a motor that skips steps or works too hard.");
-  ws.register_notify_update(this);    
+  ws.register_notify_update(this);
 }
 
 TmcStatusPanel::~TmcStatusPanel() {
-  if (cont != NULL) {
-    lv_obj_del(cont);
-    cont = NULL;
+  ws.unregister_notify_update(this);
+  lv_obj_del(cont);
+}
+
+void TmcStatusPanel::build_card(Motor &motor, int x, int y) {
+  lv_obj_t *k = card(cont, x, y, 350, 188);
+
+  lv_obj_set_pos(label(k, motor.title, &lv_font_montserrat_20, lv_color_hex(COLOR_FG)), px(20), px(16));
+  motor.badge = badge(k, "Off", lv_color_hex(COLOR_MUTED));
+  lv_obj_align(motor.badge, LV_ALIGN_TOP_RIGHT, -px(16), px(16));
+  motor.current = label(k, "0.00 A", &lv_font_montserrat_40, lv_color_hex(COLOR_FG));
+  lv_obj_set_pos(motor.current, px(20), px(48));
+
+  const char *names[3] = {"Moving current", "Holding current", "Driver temperature"};
+  lv_obj_t **values[3] = {&motor.running, &motor.holding, &motor.temperature};
+  for (int i = 0; i < 3; i++) {
+    const int row = 104 + i * 24;
+    lv_obj_set_pos(label(k, names[i], &lv_font_montserrat_14, lv_color_hex(COLOR_MUTED)), px(20), px(row));
+    *values[i] = label(k, "-", &lv_font_montserrat_14, lv_color_hex(COLOR_FG));
+    lv_obj_align(*values[i], LV_ALIGN_TOP_RIGHT, -px(20), px(row));
   }
 }
 
 void TmcStatusPanel::foreground() {
   lv_obj_move_foreground(cont);
-  powerui::overlay_open("TMC Metrics", [this]() { lv_obj_move_background(cont); });
-}
-
-void TmcStatusPanel::background() {
-  lv_obj_move_background(cont);
+  overlay_open("TMC Metrics", [this]() { lv_obj_move_background(cont); });
 }
 
 void TmcStatusPanel::init(json &j) {
-  auto tmc_status = j["/result/status/tmcstatus"_json_pointer];
-  if (!tmc_status.is_null()) {
-    if (!tmc_status.empty()) {
-      lv_obj_add_state(toggle, LV_STATE_CHECKED);
-    }
-    for (auto &el : tmc_status.items()) {
-      const auto &s = metrics.find(el.key());
-      if (s != metrics.end()) {
-
-	s->second->update(el.value());
-      } else {
-	spdlog::debug("tmc stepper created {}", el.key());
-	auto tmc_status_cont = std::make_shared<TmcStatusContainer>(ws, cont, el.key());
-	metrics.insert({el.key(), tmc_status_cont});      
-	lv_obj_add_flag(hint, LV_OBJ_FLAG_HIDDEN);
-	tmc_status_cont->update(el.value());
-      }
-    }
-  }
-  
+  update(j["/result/status"_json_pointer]);
 }
 
 void TmcStatusPanel::consume(json &j) {
   std::lock_guard<std::mutex> lock(lv_lock);
-  auto tmc_status = j["/params/0/tmcstatus"_json_pointer];
-  if (!tmc_status.is_null()) {
-    for (auto &el : tmc_status.items()) {
-      const auto &s = metrics.find(el.key());
-      if (s != metrics.end()) {
-	s->second->update(el.value());
-      } else {
-	spdlog::debug("tmc stepper created {}", el.key());
-	auto tmc_status_cont = std::make_shared<TmcStatusContainer>(ws, cont, el.key());
-	metrics.insert({el.key(), tmc_status_cont});      
-	lv_obj_add_flag(hint, LV_OBJ_FLAG_HIDDEN);
-	tmc_status_cont->update(el.value());
+  update(j["/params/0"_json_pointer]);
+}
+
+// Klipper only sends the fields that changed.
+void TmcStatusPanel::update(json &status) {
+  if (!status.is_object()) {
+    return;
+  }
+  for (Motor &motor : motors) {
+    auto found = status.find(motor.object);
+    if (found == status.end() || !found->is_object()) {
+      continue;
+    }
+    const json &data = *found;
+    bool changed = false;
+    for (auto &field : {std::make_pair("run_current", &motor.run_current), std::make_pair("hold_current", &motor.hold_current)}) {
+      if (data.contains(field.first) && data[field.first].is_number()) {
+        *field.second = data[field.first].get<double>();
+        changed = true;
       }
     }
+    if (data.contains("drv_status")) {
+      motor.driver = data["drv_status"];
+      changed = true;
+    }
+    if (changed) {
+      show(motor);
+    }
+  }
+}
+
+void TmcStatusPanel::show(const Motor &motor) {
+  const auto any = [&motor](std::initializer_list<const char *> flags) {
+    for (const char *flag : flags) {
+      if (motor.driver.contains(flag)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const bool on = motor.driver.is_object();
+  const bool still = any({"stst"});
+
+  if (any({"ot", "s2ga", "s2gb", "s2vsa", "s2vsb"})) {  // too hot to run, or a short circuit
+    badge_set(motor.badge, "Fault", lv_color_hex(COLOR_DESTRUCTIVE));
+  } else if (any({"otpw"})) {
+    badge_set(motor.badge, "Hot", lv_color_hex(COLOR_WARNING));
+  } else {
+    badge_set(motor.badge, !on ? "Off" : still ? "Holding" : "Moving", lv_color_hex(on ? COLOR_ACCENT : COLOR_MUTED));
   }
 
+  const double current = !on ? 0 : still ? motor.hold_current : motor.run_current;
+  lv_label_set_text(motor.current, fmt::format("{:.2f} A", current).c_str());
+  lv_label_set_text(motor.running, fmt::format("{:.2f} A", motor.run_current).c_str());
+  lv_label_set_text(motor.holding, fmt::format("{:.2f} A", motor.hold_current).c_str());
+
+  // The driver has no thermometer: it only tells which of these limits it is over.
+  const char *temperature = on ? "Under 120 °C" : "-";
+  if (any({"t157"})) {
+    temperature = "Over 157 °C";
+  } else if (any({"t150"})) {
+    temperature = "Over 150 °C";
+  } else if (any({"t143"})) {
+    temperature = "Over 143 °C";
+  } else if (any({"t120"})) {
+    temperature = "Over 120 °C";
+  }
+  lv_label_set_text(motor.temperature, temperature);
 }

@@ -257,7 +257,6 @@ cp $K1_POWERSCREEN_DIR/k1_mods/calibrate_shaper_config.py $SHAPER_CONFIG
 
 ln -sf $K1_POWERSCREEN_DIR/k1_mods/powerscreen_module_loader.py $KLIPPY_EXTRA_DIR/powerscreen_module_loader.py
 ln -sf $K1_POWERSCREEN_DIR/k1_mods/powerscreen_config_helper.py $KLIPPY_EXTRA_DIR/powerscreen_config_helper.py
-ln -sf $K1_POWERSCREEN_DIR/k1_mods/tmcstatus.py $KLIPPY_EXTRA_DIR/tmcstatus.py
 
 
 if [ ! -d "/usr/lib/python3.8/site-packages/matplotlib-2.2.3-py3.8.egg-info" ]; then
