@@ -4,7 +4,7 @@ Nombre: `README.md`
 Fecha de creación: `2026-09-10`
 Descripción: Presentación pública, alcance e instrucciones de PowerScreen para la Creality K1C.
 Proyecto: `PowerScreen`
-Última modificación: `2026-10-04`
+Última modificación: `2027-01-02`
 -->
 
 <div align="center">
@@ -122,7 +122,7 @@ sh /tmp/powerscreen-installer.sh nightly
 
 Updates do not require running the installer again:
 
-- On the printer screen: **System → Updates**. The update channel (`Nightly` or `Stable`) can be changed there.
+- On the printer screen: **Settings → Power Update**. The update channel (`Nightly` or `Stable`) can be changed there.
 - In Fluidd: **Settings → Software Updates**.
 
 ### 4. Remove PowerScreen
@@ -136,38 +136,37 @@ sh /usr/data/powerscreen/reinstall-creality.sh
 
 It is recommended to restart the printer after removing PowerScreen.
 
-## Inherited features
+## Features
 
-- Console and macro shell.
-- Bed Mesh.
-- Input Shaper.
-- Print status.
-- Spoolman integration.
-- Extrusion and retraction.
-- Temperature control.
-- Fan, LED, and movement control.
-- Fine tuning for speed, flow, Z-offset, and Pressure Advance.
-- Velocity and acceleration limits.
-- File browser.
-- TMC metrics.
-
-## Additional features in this modification
-
-- `MANUAL M600` button in the extrusion panel.
-- Manual filament change dialog adapted to the K1C screen.
-- `PS_UNLOAD_FILAMENT` and `PS_LOAD_FILAMENT` actions.
-  - The filament cut uses the cutter X position and speed of the `[box]` section of `box.cfg` (`cut_pos_x`, `cut_velocity`), so it hits as softly as the CFS's own cut. If those values are missing it falls back to X42 and 8000 mm/min. The Y of the cut is `cut_pos_y` + `cut_pos_offset` (Y224.1), the same as the CFS.
-  - The bed lowers at 10 mm/s (`F600`) before cutting or loading, the speed the CFS module uses.
-  - After a pause, once the nozzle is wiped, `PS_LOAD_FILAMENT` heats the nozzle to 10 °C under the print temperature saved by the pause and waits there. If no temperature was saved, it does nothing.
-- Green `RESUME` action (`PS_RESUME`): heats to the print temperature, purges 5 mm in the purge tray, leaves the tray in a straight line and resumes the print.
-- Red `STOP` action (`PS_CANCEL`), which cancels with `CANCEL_PRINT`.
-- Nozzle temperature card (actual / target, state and progress bar) and an X button that closes the dialog at once, without waiting for Klipper.
-- Icons for load, unload, resume, and stop actions.
-- Button layout reorganized for comfortable touchscreen use on the K1C.
+- **Print status:** progress, time left, layers and thumbnail, a summary when the print ends, and `Exclude objects`.
+- **Files:** printer and USB files, timelapses and print history. When the [CFS Power Script](https://github.com/borferkic/K1C-CFS-Power-Script) macros are installed, a window asks for the bed mesh (`Off`, `Adaptive` or `Full`) and the adaptive purge line before each print.
+- **Power loss:** when the printer starts after a print was cut, the screen asks to continue it or discard it. Continue only if the part is still in place and the bed has not moved.
+- **Filament:** load, unload, extrude and retract with a temperature per material. Load and Resume warn when there is no filament in the toolhead.
+- **CFS:** its four slots, with the material and color of each one, which can be edited from the screen.
+- **Temperature, fans, LED and movement** control.
+- **Camera:** turned on and off from the title bar.
+- **Fine Tune:** speed, flow, Z-offset and Pressure Advance.
+- **Calibrations:** Bed Mesh, Input Shaper, Belts / Shake, PID Tune and velocity and acceleration limits.
+- **TMC Metrics:** current, temperature limit and state of each motor driver, read only.
+- **Console and macros.**
+- **Klipper errors:** the reason when Klipper stops, with a button to restart the firmware, and a notice when a command fails.
+- **Power Update:** updates PowerScreen and the CFS Power Script from the screen.
 - **[PowerUI](https://github.com/borferkic/PowerUI)** visual theme on every screen, created by Boris Fernández (Boris SdK) and based on [shadcn/ui](https://github.com/shadcn-ui/ui). Its design guidelines and implementation instructions live in the [PowerUI](https://github.com/borferkic/PowerUI) repository.
 
+## Manual filament change
+
+The `Change filament` button of Filament opens a full-screen window, adapted to the K1C screen, with three numbered steps. It also shows the nozzle temperature (actual / target, state and progress bar), a `Cancel print` button and an X that closes it at once, without waiting for Klipper.
+
+1. **Unload** (`PS_UNLOAD_FILAMENT`): cuts the filament and pulls it out cold, without heating the nozzle.
+   - The cut uses the cutter X position and speed of the `[box]` section of `box.cfg` (`cut_pos_x`, `cut_velocity`), so it hits as softly as the CFS's own cut. If those values are missing it falls back to X42 and 8000 mm/min. The Y of the cut is `cut_pos_y` + `cut_pos_offset` (Y224.1), the same as the CFS.
+   - The bed lowers at 10 mm/s (`F600`) before cutting or loading, the speed the CFS module uses.
+2. **Load** (`PS_LOAD_FILAMENT`): heats the nozzle, purges 100 mm and wipes it. With a paused print it uses the print temperature, and then waits at 10 °C under it.
+3. **Resume** (`PS_RESUME`): heats to the print temperature, purges 5 mm in the purge tray, leaves the tray in a straight line and resumes the print.
+
+`Cancel print` (`PS_CANCEL`) cancels with `CANCEL_PRINT`.
+
 > [!IMPORTANT]
-> **The nozzle stays in the purge tray after `PS_LOAD_FILAMENT`.** The factory `RESUME` goes to the print position in one straight X, Y and Z move, so from the tray it would cross the brush in a diagonal and could hit it. Resume with the **RESUME** button of the manual filament change dialog (`PS_RESUME`), the **Resume** button of Print Status or `PS_RESUME_PRINT`; all of them leave the tray in a straight line first. `PS_CANCEL` does the same before cancelling.
+> **The nozzle stays in the purge tray after `PS_LOAD_FILAMENT`.** The factory `RESUME` goes to the print position in one straight X, Y and Z move, so from the tray it would cross the brush in a diagonal and could hit it. Resume with the **Resume** button of the manual filament change window (`PS_RESUME`), the **Resume** button of Print Status or `PS_RESUME_PRINT`; all of them leave the tray in a straight line first. `PS_CANCEL` does the same before cancelling.
 >
 > **Do not resume with a plain `RESUME` (Fluidd or the console) while the nozzle is in the purge tray.** Use `PS_RESUME_PRINT` there. Keep a hand near the emergency stop the first time you try it.
 
@@ -304,7 +303,7 @@ sh /tmp/powerscreen-installer.sh nightly
 
 Las actualizaciones no requieren volver a ejecutar el instalador:
 
-- En la pantalla de la impresora: **System → Updates**. Ahí también se puede cambiar el canal (`Nightly` o `Stable`).
+- En la pantalla de la impresora: **Settings → Power Update**. Ahí también se puede cambiar el canal (`Nightly` o `Stable`).
 - En Fluidd: **Settings → Software Updates**.
 
 ### 4. Quitar PowerScreen
@@ -318,38 +317,37 @@ sh /usr/data/powerscreen/reinstall-creality.sh
 
 Se recomienda reiniciar la impresora después de quitar PowerScreen.
 
-## Características heredadas
+## Funcionalidades
 
-- Consola y shell de macros.
-- Bed Mesh.
-- Input Shaper.
-- Estado de impresión.
-- Integración con Spoolman.
-- Extrusión y retracción.
-- Control de temperaturas.
-- Control de ventiladores, LED y movimiento.
-- Ajuste fino de velocidad, flujo, Z-offset y Pressure Advance.
-- Límites de velocidad y aceleración.
-- Explorador de archivos.
-- Métricas TMC.
-
-## Características adicionales de esta modificación
-
-- Botón `MANUAL M600` en el panel de extrusión.
-- Diálogo de cambio manual de filamento adaptado a la pantalla de la K1C.
-- Acciones `PS_UNLOAD_FILAMENT` y `PS_LOAD_FILAMENT`.
-  - El corte del filamento usa la posición X y la velocidad del cortador de la sección `[box]` de `box.cfg` (`cut_pos_x`, `cut_velocity`), así que golpea tan suave como el corte propio del CFS. Si faltan esos valores usa X42 y 8000 mm/min. La Y del corte es `cut_pos_y` + `cut_pos_offset` (Y224.1), la misma que usa el CFS.
-  - La cama baja a 10 mm/s (`F600`) antes de cortar o cargar, la velocidad que usa el módulo del CFS.
-  - Tras una pausa, y una vez limpiada la boquilla, `PS_LOAD_FILAMENT` calienta la boquilla a 10 °C por debajo de la temperatura de impresión que guardó la pausa y espera ahí. Si no hay temperatura guardada, no hace nada.
-- Acción `RESUME` en color verde (`PS_RESUME`): calienta a la temperatura de impresión, purga 5 mm en la bandeja, sale de la bandeja en línea recta y reanuda la impresión.
-- Acción `STOP` en color rojo (`PS_CANCEL`), que cancela con `CANCEL_PRINT`.
-- Tarjeta con la temperatura de la boquilla (actual / objetivo, estado y barra de progreso) y un botón X que cierra el diálogo al instante, sin esperar a Klipper.
-- Iconos para las acciones de carga, descarga, reanudación y detención.
-- Botones reorganizados para facilitar el uso táctil en la K1C.
+- **Estado de impresión:** progreso, tiempo restante, capas y miniatura, un resumen al terminar y `Exclude objects` para excluir objetos.
+- **Archivos:** archivos de la impresora y del USB, timelapses e historial de impresiones. Si están instaladas las macros del [CFS Power Script](https://github.com/borferkic/K1C-CFS-Power-Script), antes de cada impresión una ventana pregunta por la malla de la cama (`Off`, `Adaptive` o `Full`) y la línea de purga adaptativa.
+- **Corte de luz:** si la impresora se enciende después de una impresión cortada, la pantalla pregunta si continuarla o descartarla. Continúa solo si la pieza sigue en su sitio y la cama no se ha movido.
+- **Filamento:** carga, descarga, extrusión y retracción con una temperatura por material. Load y Resume avisan si no hay filamento en el cabezal.
+- **CFS:** sus cuatro ranuras, con el material y el color de cada una, que se pueden editar desde la pantalla.
+- Control de **temperaturas, ventiladores, LED y movimiento**.
+- **Cámara:** se enciende y se apaga desde la barra de título.
+- **Fine Tune:** velocidad, flujo, Z-offset y Pressure Advance.
+- **Calibraciones:** Bed Mesh, Input Shaper, Belts / Shake, PID Tune y límites de velocidad y aceleración.
+- **TMC Metrics:** corriente, límite de temperatura y estado del controlador de cada motor, solo de lectura.
+- **Consola y macros.**
+- **Errores de Klipper:** el motivo cuando Klipper se detiene, con un botón para reiniciar el firmware, y un aviso cuando falla un comando.
+- **Power Update:** actualiza PowerScreen y el CFS Power Script desde la pantalla.
 - Tema visual **[PowerUI](https://github.com/borferkic/PowerUI)** en todas las pantallas, creado por Boris Fernández (Boris SdK) y basado en [shadcn/ui](https://github.com/shadcn-ui/ui). Sus lineamientos de diseño y las instrucciones de implementación están en el repositorio [PowerUI](https://github.com/borferkic/PowerUI).
 
+## Cambio manual de filamento
+
+El botón `Change filament` de Filament abre una ventana a pantalla completa, adaptada a la pantalla de la K1C, con tres pasos numerados. También muestra la temperatura de la boquilla (actual / objetivo, estado y barra de progreso), un botón `Cancel print` y una X que la cierra al instante, sin esperar a Klipper.
+
+1. **Unload** (`PS_UNLOAD_FILAMENT`): corta el filamento y lo saca en frío, sin calentar la boquilla.
+   - El corte usa la posición X y la velocidad del cortador de la sección `[box]` de `box.cfg` (`cut_pos_x`, `cut_velocity`), así que golpea tan suave como el corte propio del CFS. Si faltan esos valores usa X42 y 8000 mm/min. La Y del corte es `cut_pos_y` + `cut_pos_offset` (Y224.1), la misma que usa el CFS.
+   - La cama baja a 10 mm/s (`F600`) antes de cortar o cargar, la velocidad que usa el módulo del CFS.
+2. **Load** (`PS_LOAD_FILAMENT`): calienta la boquilla, purga 100 mm y la limpia. Con una impresión en pausa usa la temperatura de impresión y después espera a 10 °C por debajo.
+3. **Resume** (`PS_RESUME`): calienta a la temperatura de impresión, purga 5 mm en la bandeja, sale de la bandeja en línea recta y reanuda la impresión.
+
+`Cancel print` (`PS_CANCEL`) cancela con `CANCEL_PRINT`.
+
 > [!IMPORTANT]
-> **La boquilla se queda en la bandeja de purga tras `PS_LOAD_FILAMENT`.** El `RESUME` de fábrica va a la posición de impresión en un solo movimiento recto de X, Y y Z, así que desde la bandeja cruzaría la brocha en diagonal y podría golpearla. Reanuda con el botón **RESUME** del diálogo de cambio manual de filamento (`PS_RESUME`), el botón **Resume** de Print Status o `PS_RESUME_PRINT`; todos salen de la bandeja en línea recta antes. `PS_CANCEL` hace lo mismo antes de cancelar.
+> **La boquilla se queda en la bandeja de purga tras `PS_LOAD_FILAMENT`.** El `RESUME` de fábrica va a la posición de impresión en un solo movimiento recto de X, Y y Z, así que desde la bandeja cruzaría la brocha en diagonal y podría golpearla. Reanuda con el botón **Resume** de la ventana de cambio manual de filamento (`PS_RESUME`), el botón **Resume** de Print Status o `PS_RESUME_PRINT`; todos salen de la bandeja en línea recta antes. `PS_CANCEL` hace lo mismo antes de cancelar.
 >
 > **No reanudes con un `RESUME` simple (Fluidd o la consola) mientras la boquilla está en la bandeja de purga.** Usa `PS_RESUME_PRINT`. La primera vez que lo pruebes, ten una mano cerca del paro de emergencia.
 
