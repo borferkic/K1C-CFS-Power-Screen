@@ -4,7 +4,6 @@
 #include "wifi_panel.h"
 
 #include "sysinfo_panel.h"
-#include "spoolman_panel.h"
 #include "button_container.h"
 #include "square_button.h"
 #include "websocket_client.h"
@@ -15,12 +14,11 @@
 
 class SettingPanel {
  public:
-  SettingPanel(KWebSocketClient &c, std::mutex &l, lv_obj_t *parent, SpoolmanPanel &sm);
+  SettingPanel(KWebSocketClient &c, std::mutex &l, lv_obj_t *parent);
   ~SettingPanel();
 
   lv_obj_t *get_container();
-  void enable_spoolman();
-  // The "CFS" tile opens the CFS screen while the CFS is connected, else Spoolman when it is available.
+  // The "CFS" tile opens the CFS screen while the CFS is connected.
   void set_cfs_available(bool available);
   void set_cfs_opener(std::function<void()> opener);
   // The "Macros" tile opens the full-screen Macros page owned by the main panel.
@@ -40,9 +38,7 @@ class SettingPanel {
   WifiPanel wifi_panel;
 
   SysInfoPanel sysinfo_panel;
-  SpoolmanPanel &spoolman_panel;
   bool cfs_available = false;
-  bool spoolman_available = false;
   std::function<void()> open_cfs;
   std::function<void()> open_macros;
   void refresh_cfs_button();
@@ -50,7 +46,7 @@ class SettingPanel {
   SquareButton restart_btn;
   SquareButton macros_btn;
   SquareButton sysinfo_btn;
-  SquareButton spoolman_btn;
+  SquareButton cfs_btn;
   SquareButton powerscreen_update_btn;
 
   // The Restart tile opens a list: PowerScreen, Klipper or the firmware.

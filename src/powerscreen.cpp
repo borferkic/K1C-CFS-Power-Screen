@@ -24,8 +24,7 @@ KWebSocketClient PowerScreen::ws(NULL);
 std::mutex PowerScreen::lv_lock;
 
 PowerScreen::PowerScreen()
-  : spoolman_panel(ws, lv_lock)
-  , main_panel(ws, lv_lock, spoolman_panel)
+  : main_panel(ws, lv_lock)
   , init_panel(main_panel, main_panel.get_tune_panel().get_bedmesh_panel(), lv_lock)
 {
   main_panel.create_panel();

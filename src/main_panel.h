@@ -20,7 +20,6 @@
 #include "setting_panel.h"
 #include "print_status_panel.h"
 #include "exclude_object_panel.h"
-#include "spoolman_panel.h"
 #include "cfs_panel.h"
 #include "lvgl/lvgl.h"
 
@@ -34,8 +33,7 @@
 class MainPanel : public NotifyConsumer {
  public:
   MainPanel(KWebSocketClient &ws,
-	    std::mutex &lv_lock,
-	    SpoolmanPanel &sm);
+	    std::mutex &lv_lock);
 
   ~MainPanel();
   void consume(json &data);
@@ -45,7 +43,6 @@ class MainPanel : public NotifyConsumer {
   // when they changed (never while printing), so every update path ends with the macros the UI needs.
   void sync_klipper_macros(json &printer_status);
   PrinterTunePanel& get_tune_panel();
-  void enable_spoolman();
   // The file picker is not reachable from the Home screen anymore; kept for the screen that will host it.
   void open_files();
   void open_console();
@@ -190,7 +187,6 @@ class MainPanel : public NotifyConsumer {
   Numpad numpad;
   ExtruderPanel extruder_panel;
   PromptPanel prompt_panel;
-  SpoolmanPanel &spoolman_panel;
 
   lv_obj_t *chart_card;
   lv_obj_t *chart_toggle;

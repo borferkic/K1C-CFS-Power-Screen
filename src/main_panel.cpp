@@ -51,8 +51,7 @@ const char *FILAMENT_SENSORS[] = {"filament_switch_sensor filament_sensor_2",
 } // namespace
 
 MainPanel::MainPanel(KWebSocketClient &websocket,
-		     std::mutex &lock,
-		     SpoolmanPanel &sm)
+		     std::mutex &lock)
   : NotifyConsumer(lock)
   , ws(websocket)
   , homing_panel(ws, lock)
@@ -71,7 +70,7 @@ MainPanel::MainPanel(KWebSocketClient &websocket,
   , macros_page(lv_obj_create(lv_scr_act()))
   , macros_panel(ws, lock, macros_page)
   , setting_tab(lv_tabview_add_tab(tabview, SETTING_SYMBOL))
-  , setting_panel(websocket, lock, setting_tab, sm)
+  , setting_panel(websocket, lock, setting_tab)
   , title_bar(lv_obj_create(lv_scr_act()))
   , title_label(lv_label_create(title_bar))
   , time_label(lv_label_create(title_bar))
@@ -89,7 +88,6 @@ MainPanel::MainPanel(KWebSocketClient &websocket,
   , numpad(Numpad(main_cont))
   , extruder_panel(ws, lock, numpad)
   , prompt_panel(websocket, lock, main_cont)
-  , spoolman_panel(sm)
   , chart_card(NULL)
   , chart_toggle(NULL)
   , chart_badge(NULL)
@@ -1026,11 +1024,6 @@ void MainPanel::create_fans(json &fans) {
 
 void MainPanel::create_leds(json &leds) {
   led_panel.init(leds);
-}
-
-void MainPanel::enable_spoolman() {
-  spoolman_panel.init();
-  setting_panel.enable_spoolman();
 }
 
 void MainPanel::sync_klipper_macros(json &printer_status) {

@@ -22,7 +22,6 @@ LV_IMG_DECLARE(limit_img);
 LV_IMG_DECLARE(motor_img);
 LV_IMG_DECLARE(chart_img);
 
-LV_IMG_DECLARE(ui_icon_plug_zap);
 LV_IMG_DECLARE(cooldown_img);
 LV_IMG_DECLARE(extruder);
 
@@ -32,7 +31,6 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   , lv_lock(l)
   , tmc_tune_available(false)
   , tmc_status_available(false)
-  , power_devices_available(false)
   , nozzle_clean_mode(0)
   , bedmesh_panel(c, l)
   , finetune_panel(finetune)
@@ -41,7 +39,6 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   , belts_calibration_panel(c, l)
   , tmc_tune_panel(c)
   , tmc_status_panel(c, l)
-  , power_panel(c, l)
   , pid_tune_panel(c, l)
   , bedmesh_btn(cont, &bedmesh_img, "Bed Mesh", &PrinterTunePanel::_handle_callback, this, true)
   , finetune_btn(cont, &fine_tune_img, "Fine Tune", &PrinterTunePanel::_handle_callback, this, true)
@@ -50,7 +47,6 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   , limits_btn(cont, &limit_img, "Limits", &PrinterTunePanel::_handle_callback, this, true)
   , tmc_tune_btn(cont, &motor_img, "TMC Autotune", &PrinterTunePanel::_handle_callback, this, true)
   , tmc_status_btn(cont, &chart_img, "TMC Metrics", &PrinterTunePanel::_handle_callback, this, true)
-  , power_devices_btn(cont, &ui_icon_plug_zap, "Power Devices", &PrinterTunePanel::_handle_callback, this, true)
   , console_btn(cont, &ui_console_img, "Console", &PrinterTunePanel::_handle_callback, this, true)
   , pid_tune_btn(cont, &cooldown_img, "PID Tune", &PrinterTunePanel::_handle_callback, this, true)
   , nozzle_clean_btn(cont, &extruder, "Nozzle Clean", &PrinterTunePanel::_handle_callback, this, true)
@@ -62,7 +58,6 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t 
   limits_btn.set_subtitle("Speed, accel");
   tmc_tune_btn.set_subtitle("Motor drivers");
   tmc_status_btn.set_subtitle("Driver stats");
-  power_devices_btn.set_subtitle("Power outlets");
   console_btn.set_subtitle("G-code");
   pid_tune_btn.set_subtitle("Hotend and bed");
   nozzle_clean_btn.set_subtitle("Asks first");
@@ -96,8 +91,7 @@ void PrinterTunePanel::relayout() {
     {{&limits_btn, true},
      {&tmc_status_btn, tmc_status_available},
      {&console_btn, true},
-     {&tmc_tune_btn, tmc_tune_available},
-     {&power_devices_btn, power_devices_available}},
+     {&tmc_tune_btn, tmc_tune_available}},
   };
 
   // Three tiles per row. Three rows fill the panel; with more, it scrolls.
@@ -131,20 +125,7 @@ void PrinterTunePanel::relayout() {
   } else {
     lv_obj_clear_flag(cont, LV_OBJ_FLAG_SCROLLABLE);
   }
-  spdlog::debug("calibrations: {} buttons (tmc_tune={}, tmc_status={}, power={})",
-                slot, tmc_tune_available, tmc_status_available, power_devices_available);
-}
-
-void PrinterTunePanel::set_power_devices(json &j) {
-  power_panel.create_devices(j);
-
-  auto &devices = j["/result/devices"_json_pointer];
-  const bool available = devices.is_array() && !devices.empty();
-  std::lock_guard<std::mutex> lock(lv_lock);
-  if (available != power_devices_available) {
-    power_devices_available = available;
-    relayout();
-  }
+  spdlog::debug("calibrations: {} buttons (tmc_tune={}, tmc_status={})", slot, tmc_tune_available, tmc_status_available);
 }
 
 PrinterTunePanel::~PrinterTunePanel() {
@@ -160,10 +141,6 @@ lv_obj_t *PrinterTunePanel::get_container() {
 
 BedMeshPanel& PrinterTunePanel::get_bedmesh_panel() {
   return bedmesh_panel;
-}
-
-PowerPanel& PrinterTunePanel::get_power_panel() {
-  return power_panel;
 }
 
 void PrinterTunePanel::end_calibrations() {
@@ -252,9 +229,6 @@ void PrinterTunePanel::handle_callback(lv_event_t *event) {
       if (console_callback) {
         console_callback();
       }
-    } else if (btn == power_devices_btn.get_button()) {
-      spdlog::trace("power devices pressed");
-      power_panel.foreground();
     } else if (btn == pid_tune_btn.get_button()) {
       spdlog::trace("pid tune pressed");
       pid_tune_panel.foreground();

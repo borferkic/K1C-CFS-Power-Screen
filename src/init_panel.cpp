@@ -5,7 +5,6 @@
 #include "powerui.h"
 #include "spdlog/spdlog.h"
 
-#include <algorithm>
 #include <cstdio>
 #include <fstream>
 
@@ -232,20 +231,6 @@ void InitPanel::connected(KWebSocketClient &ws) {
 	// console
 	this->main_panel.subscribe();
 
-	// spoolman
-	ws.send_jsonrpc("server.info", [this](json &j) {
-	  spdlog::debug("server_info {}", j.dump());
-	  State::get_instance()->set_data("server_info", j, "/result");
-	  
-	  auto &components = j["/result/components"_json_pointer];
-	  if (!components.is_null()) {
-	    const auto &has_spoolman = components.template get<std::vector<std::string>>();
-	    if (std::find(has_spoolman.begin(), has_spoolman.end(), "spoolman") != has_spoolman.end()) {
-	      this->main_panel.enable_spoolman();
-	    }
-	  }
-	});
-
 	auto display_sensors = state->get_display_sensors();
 	this->main_panel.create_sensors(display_sensors);
 
@@ -289,10 +274,6 @@ void InitPanel::connected(KWebSocketClient &ws) {
 			    check_unfinished_print();
 			  });
 	}
-  });
-
-  ws.send_jsonrpc("machine.device_power.devices", [this](json& j) {
-    main_panel.get_tune_panel().set_power_devices(j);
   });
 }
 

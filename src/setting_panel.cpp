@@ -49,17 +49,16 @@ LV_IMG_DECLARE(info_img);
 LV_IMG_DECLARE(ui_console_img);
 LV_IMG_DECLARE(ui_icon_play);
 
-SettingPanel::SettingPanel(KWebSocketClient &c, std::mutex &l, lv_obj_t *parent, SpoolmanPanel &sm)
+SettingPanel::SettingPanel(KWebSocketClient &c, std::mutex &l, lv_obj_t *parent)
   : ws(c)
   , cont(lv_obj_create(parent))
   , wifi_panel(l)
   , sysinfo_panel()
-  , spoolman_panel(sm)
   , wifi_btn(cont, &network_img, "Wi-Fi", &SettingPanel::_handle_callback, this)
   , restart_btn(cont, &refresh_img, "Restart", &SettingPanel::_handle_callback, this)
   , macros_btn(cont, &ui_icon_play, "Macros", &SettingPanel::_handle_callback, this)
   , sysinfo_btn(cont, &info_img, "System", &SettingPanel::_handle_callback, this)
-  , spoolman_btn(cont, &ui_cfs_img, "CFS", &SettingPanel::_handle_callback, this)
+  , cfs_btn(cont, &ui_cfs_img, "CFS", &SettingPanel::_handle_callback, this)
   , powerscreen_update_btn(cont, &update_img, "Power Update", &SettingPanel::_handle_callback, this)
   , update_lock_timer(NULL)
   , update_locked(false)
@@ -75,11 +74,11 @@ SettingPanel::SettingPanel(KWebSocketClient &c, std::mutex &l, lv_obj_t *parent,
   restart_btn.set_subtitle("Screen, Klipper or firmware");
   macros_btn.set_subtitle("Run printer macros");
   sysinfo_btn.set_subtitle("Preferences and info");
-  spoolman_btn.set_subtitle("Filament system");
+  cfs_btn.set_subtitle("Filament system");
   powerscreen_update_btn.set_subtitle("PowerScreen and Script");
 
-  spoolman_btn.disable();
-  spoolman_btn.set_pill("Offline", lv_color_hex(powerui::COLOR_DESTRUCTIVE));
+  cfs_btn.disable();
+  cfs_btn.set_pill("Offline", lv_color_hex(powerui::COLOR_DESTRUCTIVE));
   update_lock_timer = lv_timer_create(&SettingPanel::_refresh_update_lock_cb, 1000, this);
   refresh_update_lock();
 
@@ -94,7 +93,7 @@ SettingPanel::SettingPanel(KWebSocketClient &c, std::mutex &l, lv_obj_t *parent,
 
   const lv_grid_align_t S = LV_GRID_ALIGN_STRETCH;
   // row 1: CFS, macros, connectivity and system info
-  lv_obj_set_grid_cell(spoolman_btn.get_button(), S, 0, 1, S, 0, 1);
+  lv_obj_set_grid_cell(cfs_btn.get_button(), S, 0, 1, S, 0, 1);
   lv_obj_set_grid_cell(macros_btn.get_button(), S, 1, 1, S, 0, 1);
   lv_obj_set_grid_cell(wifi_btn.get_button(), S, 2, 1, S, 0, 1);
   lv_obj_set_grid_cell(sysinfo_btn.get_button(), S, 3, 1, S, 0, 1);
@@ -161,12 +160,10 @@ void SettingPanel::handle_callback(lv_event_t *event) {
       if (open_macros) {
         open_macros();
       }
-    } else if (btn == spoolman_btn.get_button()) {
+    } else if (btn == cfs_btn.get_button()) {
       spdlog::trace("setting CFS pressed");
       if (cfs_available && open_cfs) {
         open_cfs();
-      } else {
-        spoolman_panel.foreground();
       }
     } else if (btn == powerscreen_update_btn.get_button()) {
       spdlog::trace("update powerscreen pressed");
@@ -239,11 +236,6 @@ void SettingPanel::refresh_status() {
   }
 }
 
-void SettingPanel::enable_spoolman() {
-  spoolman_available = true;
-  refresh_cfs_button();
-}
-
 void SettingPanel::set_cfs_available(bool available) {
   cfs_available = available;
   refresh_cfs_button();
@@ -258,12 +250,12 @@ void SettingPanel::set_macros_opener(std::function<void()> opener) {
 }
 
 void SettingPanel::refresh_cfs_button() {
-  if (cfs_available || spoolman_available) {
-    spoolman_btn.enable();
-    spoolman_btn.hide_pill();
+  if (cfs_available) {
+    cfs_btn.enable();
+    cfs_btn.hide_pill();
   } else {
-    spoolman_btn.disable();
-    spoolman_btn.set_pill("Offline", lv_color_hex(powerui::COLOR_DESTRUCTIVE));
+    cfs_btn.disable();
+    cfs_btn.set_pill("Offline", lv_color_hex(powerui::COLOR_DESTRUCTIVE));
   }
 }
 
