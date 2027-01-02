@@ -254,7 +254,6 @@ PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
 
   //detail containter row 5
   lv_obj_set_grid_cell(time_left.get_container(), LV_GRID_ALIGN_START, 0, 1, LV_GRID_ALIGN_START, 4, 1);
-  // lv_obj_set_grid_cell(fan2.get_container(), LV_GRID_ALIGN_START, 1, 1, LV_GRID_ALIGN_START, 4, 1);  
   
   auto hscale = powerui::overlay_height_scale();
   auto progress_height = static_cast<lv_coord_t>(20 * hscale);
@@ -357,8 +356,6 @@ PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
   lv_obj_set_style_bg_color(pbar_cont, system_background_color(), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(pbar_cont, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_border_width(pbar_cont, 0, LV_PART_MAIN);
-  // lv_obj_set_style_border_width(pbar_cont, 2, 0);
-  // lv_obj_set_style_border_width(thumbnail_cont, 2, 0);
 
   lv_obj_set_size(pbar_cont, PROGRESS_WIDTH, progress_area_height);
   lv_obj_set_size(progress_bar, PROGRESS_WIDTH, progress_height);
@@ -592,7 +589,6 @@ PrintStatusPanel::~PrintStatusPanel() {
 }
 
 void PrintStatusPanel::foreground() {
-  // populate();
   lv_obj_move_foreground(status_cont);
   powerui::overlay_open("Print Status", [this]() {
     lv_obj_move_background(status_cont);

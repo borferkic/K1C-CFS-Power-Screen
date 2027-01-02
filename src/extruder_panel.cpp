@@ -11,9 +11,7 @@ LV_IMG_DECLARE(ui_filament_extrude_img);
 LV_IMG_DECLARE(ui_filament_retract_img);
 LV_IMG_DECLARE(ui_filament_unload_img);
 LV_IMG_DECLARE(ui_filament_load_img);
-LV_IMG_DECLARE(filament_img);
 LV_IMG_DECLARE(extruder);
-LV_IMG_DECLARE(ui_hand_img);
 
 namespace {
 struct Material {

@@ -19,7 +19,6 @@
 
 class PrintStatusPanel : public NotifyConsumer {
  public:
-  /* PrintStatusPanel(KWebSocketClient &ws, std::mutex &lock, json &j); */
   PrintStatusPanel(KWebSocketClient &ws, std::mutex &lock, lv_obj_t *mini_parent);
   ~PrintStatusPanel();
 
@@ -142,9 +141,7 @@ class PrintStatusPanel : public NotifyConsumer {
   ImageLabel layers;
   ImageLabel fan0;
   ImageLabel elapsed;
-  /* ImageLabel fan1; */
   ImageLabel time_left;
-  /* ImageLabel fan2; */
 
   uint32_t estimated_time_s;
 

@@ -53,9 +53,6 @@ class FanPanel : public NotifyConsumer {
   lv_timer_t *clock_timer;
   lv_obj_t *fans_cont;
   std::map<std::string, std::shared_ptr<FanControl>> fans;
-  /* SliderContainer fan0; */
-  /* SliderContainer fan1; */
-  /* SliderContainer fan2; */
 
   // Temperature targets of the chamber fan (Klipper temperature_fan object).
   struct TargetCard {

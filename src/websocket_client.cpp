@@ -40,10 +40,6 @@ int KWebSocketClient::connect(const char* url,
     });
   };
   onmessage = [this, connected, disconnected](const std::string &msg) {
-    // if (msg.find("notify_proc_stat_update") == std::string::npos) {
-    //   spdlog::trace("onmessage(type={} len={}): {}", opcode() == WS_OPCODE_TEXT ? "text" : "binary",
-    // 	     (int)msg.size(), msg);
-    // }
     post([this, connected, disconnected, j = json::parse(msg)]() mutable { handle_message(j, connected, disconnected); });
   };
 
@@ -108,12 +104,7 @@ void KWebSocketClient::handle_message(json &j, const std::function<void()> &conn
       for (const auto &entry : notify_consumers) {
         entry->consume(j);
       }
-    }  //  else if ("notify_gcode_response" == method) {
-    // 	for (const auto &gcode_cb : gcode_resp_cbs) {
-    // 	  gcode_cb(j);
-    // 	}
-    // }
-    else if ("notify_klippy_disconnected" == method) {
+    } else if ("notify_klippy_disconnected" == method) {
       disconnected();
     } else if ("notify_klippy_ready" == method) {
       connected();
@@ -143,12 +134,9 @@ int KWebSocketClient::send_jsonrpc(const std::string &method,
 				   std::function<void(json&)> cb) {
   const auto &entry = callbacks.find(id);
   if (entry == callbacks.end()) {
-    // spdlog::debug("registering consume %d, %x\n", id, consumer);
     callbacks.insert({id, cb});
     // XXX: check success, remove consumer if send is unsuccessfull
     return send_jsonrpc(method, params);
-  } else {
-    // spdlog::debug("WARN: id %d is already register with a consumer\n", id);
   }
 
   return 0;
@@ -158,12 +146,9 @@ int KWebSocketClient::send_jsonrpc(const std::string &method,
 				   std::function<void(json&)> cb) {
   const auto &entry = callbacks.find(id);
   if (entry == callbacks.end()) {
-    // spdlog::debug("registering consume %d, %x\n", id, consumer);
     callbacks.insert({id, cb});
     // XXX: check success, remove consumer if send is unsuccessfull
     return send_jsonrpc(method);
-  } else {
-    // spdlog::debug("WARN: id %d is already register with a consumer\n", id);
   }
 
   return 0;

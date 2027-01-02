@@ -185,9 +185,6 @@ void BeltsCalibrationPanel::handle_callback(lv_event_t *event) {
       return;
     }
 
-    // ws.gcode_script(fmt::format("PS_BELTS_SHAPER_CALIBRATION PNG_OUT_PATH={} PNG_WIDTH={} PNG_HEIGHT={} FREQ_START=5 FREQ_END=10",
-    // 				png_path, screen_width, screen_height));
-    
 
     lv_obj_add_flag(graph, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(graph_hint, LV_OBJ_FLAG_HIDDEN);

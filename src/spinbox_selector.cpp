@@ -39,7 +39,6 @@ SpinBoxSelector::SpinBoxSelector(lv_obj_t *parent,
   lv_obj_set_style_bg_opa(sb, LV_OPA_0, 0);
   lv_obj_set_style_border_width(sb, 0, 0);
   lv_obj_set_style_text_color(sb, lv_color_hex(powerui::COLOR_FG), 0);
-  // lv_obj_set_style_pad_all(sb, 4, 0);
   lv_spinbox_set_range(sb, min, max);
   lv_spinbox_set_value(sb, value);
   lv_spinbox_set_step(sb, 1);

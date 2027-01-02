@@ -31,16 +31,13 @@ ButtonContainer::ButtonContainer(lv_obj_t *parent,
   lv_obj_set_size(btn_cont, 150 * width_scale, LV_SIZE_CONTENT);
 
   lv_obj_clear_flag(btn_cont, LV_OBJ_FLAG_SCROLLABLE);
-  // lv_obj_add_style(btn_cont, &style, LV_PART_MAIN);
   if (btn_img != NULL) {
     lv_imgbtn_set_src(btn, LV_IMGBTN_STATE_RELEASED, NULL, btn_img, NULL);
   }
   lv_obj_set_width(btn, LV_SIZE_CONTENT);
-  // lv_obj_align(btn, LV_ALIGN_CENTER, 0, 0);
   lv_obj_align(btn, LV_ALIGN_TOP_MID, 0, 0);
 
   lv_obj_add_flag(btn, LV_OBJ_FLAG_EVENT_BUBBLE);
-  // lv_obj_add_flag(btn_cont, LV_OBJ_FLAG_EVENT_BUBBLE);
 
   Config *conf = Config::get_instance();
   auto estop = conf->get_json("/prompt_emergency_stop");
@@ -108,8 +105,6 @@ ButtonContainer::ButtonContainer(lv_obj_t *parent,
   } else {
     lv_obj_align_to(label, btn, LV_ALIGN_OUT_BOTTOM_MID, 0, 0);
   }
-  // lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, 5);
-  // lv_obj_set_style_border_width(btn_cont, 2, 0);
 }
 
 ButtonContainer::~ButtonContainer() {

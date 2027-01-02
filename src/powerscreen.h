@@ -17,7 +17,6 @@ class PowerScreen {
  private:
   static PowerScreen *instance;
   static lv_style_t style_container;
-  static lv_style_t style_imgbtn_default;
   static lv_style_t style_imgbtn_pressed;
   static lv_style_t style_imgbtn_disabled;
   static lv_theme_t th_new;

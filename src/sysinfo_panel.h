@@ -55,6 +55,7 @@ class SysInfoPanel {
   void start_script_update();
   void apply_script_state();
   lv_obj_t *about_row = NULL;
+  lv_obj_t *credits_row = NULL;  // opens the credits window
   bool power_update_direct = false;
   std::function<void()> wifi_callback;
   // System page: version list and screen brightness.

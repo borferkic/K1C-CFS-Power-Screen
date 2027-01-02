@@ -581,6 +581,58 @@ void SysInfoPanel::open_power_update() {
   show_tab(true);
 }
 
+namespace {
+// The X button or a touch outside the card closes it.
+void credits_clicked(lv_event_t *e) {
+  lv_obj_t *overlay = (lv_obj_t *)e->user_data;
+  if (lv_event_get_current_target(e) != overlay || lv_event_get_target(e) == overlay) {
+    lv_obj_del_async(overlay);
+  }
+}
+
+void show_credits() {
+  using namespace powerui;
+  lv_obj_t *overlay = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(overlay);
+  lv_obj_set_size(overlay, LV_PCT(100), LV_PCT(100));
+  lv_obj_set_style_bg_color(overlay, lv_color_hex(COLOR_BLACK), 0);
+  lv_obj_set_style_bg_opa(overlay, LV_OPA_60, 0);
+  lv_obj_add_flag(overlay, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(overlay, &credits_clicked, LV_EVENT_CLICKED, overlay);
+
+  const int w = 680, h = 392;
+  lv_obj_t *dlg = card(overlay, 0, 0, w, h);
+  lv_obj_center(dlg);
+  lv_obj_set_style_border_opa(dlg, LV_OPA_30, 0);
+  action_button(dlg, NULL, LV_SYMBOL_CLOSE, ActionKind::Outline, w - 60, 16, 44, 44, &credits_clicked, overlay);
+
+  auto text = [dlg](int x, int y, const std::string &value, const lv_font_t *font, uint32_t color) {
+    lv_obj_t *l = label(dlg, value.c_str(), font, lv_color_hex(color));
+    lv_obj_set_style_text_line_space(l, px(5), 0);
+    lv_obj_set_pos(l, px(x), px(y));
+  };
+  text(24, 18, "PowerScreen " + split_version(installed_version()).first, &lv_font_montserrat_20, COLOR_FG);
+  text(24, 46, "Touch screen for the Creality K1C", &lv_font_montserrat_14, COLOR_MUTED);
+
+  text(24, 86, "DEVELOPED BY", &lv_font_montserrat_12, COLOR_MUTED);
+  text(24, 106, "Boris SdK (c) 2026\ngithub.com/borferkic", &lv_font_montserrat_14, COLOR_FG);
+  text(24, 160, "SUPPORT THE PROJECT", &lv_font_montserrat_12, COLOR_MUTED);
+  text(24, 180, "PayPal: paypal.me/borissdk\nPatreon: patreon.com/borissdk", &lv_font_montserrat_14, COLOR_FG);
+  text(24, 234, "CODE AND PROBLEM REPORTS", &lv_font_montserrat_12, COLOR_MUTED);
+  text(24, 254, "github.com/borferkic/\nK1C-CFS-POWER-SCREEN", &lv_font_montserrat_14, COLOR_FG);
+  text(24, 308, "LICENSE", &lv_font_montserrat_12, COLOR_MUTED);
+  text(24, 328, "Code: GPL-3.0\nPowerUI design: CC BY-NC 4.0", &lv_font_montserrat_14, COLOR_FG);
+
+  text(356, 86, "THANKS TO", &lv_font_montserrat_12, COLOR_MUTED);
+  text(356, 106,
+       "GuppyScreen, by ballaswag (GPL-3.0)\nshadcn/ui, by shadcn (MIT)\nLucide icons (ISC)\n"
+       "Z-Bolt icons (OctoScreen)\nLVGL (MIT)\nk1-discovery, by ballaswag\nMoonraker\nKlipperScreen\nFluidd\n"
+       "Klippain Shake&Tune",
+       &lv_font_montserrat_14, COLOR_FG);
+  text(356, 350, "Not affiliated with Creality.", &lv_font_montserrat_12, COLOR_MUTED);
+}
+}  // namespace
+
 void SysInfoPanel::create_tabs() {
   // Full-screen, transparent, non-clickable pages: children keep their
   // absolute positions and touches still reach the title bar buttons.
@@ -828,9 +880,13 @@ void SysInfoPanel::create_tabs() {
   lv_label_set_long_mode(notes_label, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(notes_label, px(250));
 
-  // Credits.
+  // Credits: touch to open the whole list.
   lv_obj_t *credits = lv_obj_create(updates_page);
   style_card(credits);
+  credits_row = credits;
+  lv_obj_add_flag(credits, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_bg_color(credits, lv_color_hex(powerui::COLOR_SECONDARY), LV_PART_MAIN | LV_STATE_PRESSED);
+  lv_obj_add_event_cb(credits, &SysInfoPanel::_handle_callback, LV_EVENT_CLICKED, this);
   lv_obj_set_size(credits, px(408), px(44));
   lv_obj_set_pos(credits, px(316), px(320));
   lv_obj_set_parent(brand_label, credits);
@@ -838,7 +894,7 @@ void SysInfoPanel::create_tabs() {
   lv_label_set_text(brand_label, "Developed by Boris SdK");
   lv_obj_set_style_text_font(brand_label, &lv_font_montserrat_16, LV_PART_MAIN);
   lv_obj_align(brand_label, LV_ALIGN_LEFT_MID, px(20), 0);
-  lv_obj_t *theme_label = label(credits, "PowerUI 2026", &lv_font_montserrat_12, lv_color_hex(powerui::COLOR_MUTED));
+  lv_obj_t *theme_label = label(credits, "Credits " LV_SYMBOL_RIGHT, &lv_font_montserrat_14, lv_color_hex(powerui::COLOR_MUTED));
   lv_obj_align(theme_label, LV_ALIGN_RIGHT_MID, -px(18), 0);
 
   // PowerScreen card.
@@ -1616,6 +1672,8 @@ void SysInfoPanel::handle_callback(lv_event_t *e)
       if (script_state == 2) {
         start_script_update();
       }
+    } else if (btn == credits_row) {
+      show_credits();
     } else if (btn == check_button) {
       check_all();
     } else if (btn == update_close_btn) {

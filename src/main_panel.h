@@ -7,7 +7,6 @@
 #include "status_icons.h"
 #include "button_container.h"
 #include "square_button.h"
-#include "wide_button.h"
 #include "prompt_panel.h"
 #include "numpad.h"
 #include "homing_panel.h"

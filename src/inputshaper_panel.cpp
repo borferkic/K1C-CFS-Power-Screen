@@ -231,7 +231,6 @@ InputShaperPanel::InputShaperPanel(KWebSocketClient &c, std::mutex &l)
 			   &InputShaperPanel::_handle_callback, this);
 
   // TODO: show only register when issuing macros inputshaper cares about, then unregister after.
-  // ws.register_gcode_resp([this](json& d) { this->handle_macro_response(d); });
   ws.register_method_callback("notify_gcode_response",
 			      "InputShaperPanel",
 			      [this](json& d) { this->handle_macro_response(d); });
@@ -309,7 +308,6 @@ void InputShaperPanel::handle_callback(lv_event_t *event) {
     refresh_actions();
 
     if (x_requested) {
-      // ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=X NAME=x FREQ_START={} FREQ_END={}\nM400", 5, 10));
       // free src      
       lv_img_set_src(xgraph, NULL);
       // hack to color in empty space.
@@ -323,7 +321,6 @@ void InputShaperPanel::handle_callback(lv_event_t *event) {
     }
 
     if (y_requested) {
-      // ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=Y NAME=y FREQ_START={} FREQ_END={}\nM400", 5, 10));
       // free src
       lv_img_set_src(ygraph, NULL);
       // hack to color in empty space.
@@ -335,9 +332,6 @@ void InputShaperPanel::handle_callback(lv_event_t *event) {
       lv_obj_move_foreground(yspinner);
       start_axis('y');
     }
-    // ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=X NAME=x FREQ_START={} FREQ_END={}\nM400\nTEST_RESONANCES AXIS=Y NAME=y FREQ_START={} FREQ_END={}\nM400", 5, 10, 5, 10));
-    // ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=X NAME=x FREQ_START={} FREQ_END={}\nM400", 5, 10));
-    // ws.gcode_script(fmt::format("TEST_RESONANCES AXIS=X NAME=x\nM400\nTEST_RESONANCES AXIS=Y NAME=y\nM400"));
 
   } else if (btn == save_btn) {
     if (KUtils::blocked_by_print("Saving (it restarts Klipper)")) {

@@ -32,12 +32,9 @@ PromptPanel::PromptPanel(KWebSocketClient &websocket_client, std::mutex &lock, l
     , flex(lv_obj_create(prompt_cont))
     , header(lv_label_create(prompt_cont))
     , footer_cont(lv_obj_create(prompt_cont))
-//  , back_btn(promptpanel_cont, &back, "Back", &PromptPanel::_handle_callback, this)
 {
     lv_obj_set_style_pad_all(prompt_cont, 0, 0);
     
-    // lv_obj_clear_flag(promptpanel_cont, LV_OBJ_FLAG_SCROLLABLE);
-
     static lv_coord_t grid_main_row_dsc_detail[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
     // header, flex, buttons
     static lv_coord_t grid_main_col_dsc_detail[] = {LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST}; 
@@ -468,7 +465,6 @@ void PromptPanel::handle_action(const std::string &command) {
         lv_obj_t *textfield = lv_label_create(flex);
         lv_obj_set_width(textfield, lv_pct(96));
         lv_obj_set_height(textfield, 40);
-        // lv_obj_set_style_min_height(textfield, 32, 0);
         lv_label_set_long_mode(textfield, LV_LABEL_LONG_WRAP);
         lv_obj_set_flex_grow(textfield, 1);
         lv_obj_set_style_outline_pad(textfield, 0, 0);
@@ -501,7 +497,6 @@ void PromptPanel::handle_action(const std::string &command) {
         lv_obj_set_style_border_color(button_group_cont, lv_color_hex(powerui::COLOR_MAT_PINK), LV_PART_MAIN | LV_STATE_DEFAULT);
         lv_obj_set_style_bg_color(button_group_cont, lv_color_hex(powerui::COLOR_MAT_PINK_LIGHT), LV_PART_MAIN | LV_STATE_DEFAULT);
 #endif
-        // lv_obj_set_style_min_height(button_group_cont, lv_pct(5), 0);
     } else if (command.find("prompt_button_group_end") == 0) {
         // does nothing since start creates a new one
         spdlog::debug("Button group ended");
