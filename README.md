@@ -49,6 +49,9 @@ There are no builds, instructions, or support for Android, Raspberry Pi, `PowerS
 
 ## Installation / Update on a K1C
 
+> [!TIP]
+> **The best way to install PowerScreen, and to have everything working correctly, is with the [CFS Power Script](https://github.com/borferkic/K1C-CFS-Power-Script).** It also installs Moonraker, Fluidd and the macros that the screen uses.
+
 PowerScreen is installed from an SSH shell on the printer while logged in as `root`, either with the [CFS Power Script](https://github.com/borferkic/K1C-CFS-Power-Script) (recommended) or directly with the PowerScreen installer. Do not install while printing, heating, homing, or running a calibration.
 
 > [!IMPORTANT]
@@ -229,6 +232,9 @@ No se incluyen builds, instrucciones ni soporte para Android, Raspberry Pi, `Pow
 ![Vista general de la interfaz de PowerScreen](screenshots/GITSCREEN.png)
 
 ## Instalación / actualización en una K1C
+
+> [!TIP]
+> **La mejor forma de instalar PowerScreen, y de que todo funcione correctamente, es con el [CFS Power Script](https://github.com/borferkic/K1C-CFS-Power-Script).** También instala Moonraker, Fluidd y las macros que usa la pantalla.
 
 PowerScreen se instala desde una consola SSH de la impresora iniciada como `root`, con el [CFS Power Script](https://github.com/borferkic/K1C-CFS-Power-Script) (recomendado) o directamente con el instalador de PowerScreen. No instales mientras la impresora esté imprimiendo, calentando, haciendo homing o ejecutando una calibración.
 
