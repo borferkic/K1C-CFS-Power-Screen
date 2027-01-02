@@ -322,11 +322,20 @@ void PromptPanel::handle_callback(lv_event_t *event) {
         std::string cmd = lv_label_get_text(command);
         spdlog::debug("button: {}", cmd);
 
+        if (cmd == "PS_RESUME") {
+            // The window stays open when the filament is missing, so it can be loaded from it.
+            KUtils::resume_with_filament([this, cmd]() {
+                background();
+                ws.gcode_script(cmd);
+            });
+            return;
+        }
+
         // The Manual M600 screen uses these terminal actions. Hide the
         // native prompt before running them so no nested RESPOND is needed.
         const char *button_text = label == NULL ? "" : lv_label_get_text(label);
         // CLOSE is recognised by its command: its label carries an icon, so the text no longer reads "CLOSE".
-        if (!strcmp(button_text, "RESUME") || !strcmp(button_text, "STOP") || !strcmp(button_text, "X") || cmd == "PS_RESUME" || cmd == "PS_CANCEL" || cmd.find("action:prompt_end") != std::string::npos) {
+        if (!strcmp(button_text, "RESUME") || !strcmp(button_text, "STOP") || !strcmp(button_text, "X") || cmd == "PS_CANCEL" || cmd.find("action:prompt_end") != std::string::npos) {
             background();
         }
 

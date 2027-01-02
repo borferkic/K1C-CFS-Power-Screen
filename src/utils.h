@@ -47,6 +47,8 @@ namespace KUtils {
   bool blocked_by_print(const char *action);
   // Runs `load`, asking first when the sensor of the toolhead does not detect any filament.
   void load_with_filament(std::function<void()> load);
+  // Runs `resume`, asking first when a print is active and the sensor of the toolhead does not detect any filament.
+  void resume_with_filament(std::function<void()> resume);
   // Runs `script`, asking to home first when the printer is not homed. `action` is "Load" or "Unload".
   // It does nothing but tell the user while another load or unload is running.
   void run_homed(KWebSocketClient &ws, const std::string &script, const std::string &action);

@@ -293,15 +293,27 @@ namespace KUtils {
     return true;
   }
 
-  void load_with_filament(std::function<void()> load) {
+  static bool filament_missing() {
     const json sensor = State::get_instance()->get_data("/printer_state/filament_switch_sensor filament_sensor_2"_json_pointer);
-    const bool missing = sensor.is_object() && sensor.value("enabled", false) && !sensor.value("filament_detected", true);
-    if (!missing) {
+    return sensor.is_object() && sensor.value("enabled", false) && !sensor.value("filament_detected", true);
+  }
+
+  void load_with_filament(std::function<void()> load) {
+    if (!filament_missing()) {
       load();
       return;
     }
     powerui::confirm_dialog("No filament detected", "Insert the filament until it stops at the extruder, then load it.",
                             "Load anyway", powerui::ActionKind::Primary, std::move(load));
+  }
+
+  void resume_with_filament(std::function<void()> resume) {
+    if (!is_print_active() || !filament_missing()) {
+      resume();
+      return;
+    }
+    powerui::confirm_dialog("No filament detected", "The print would continue without filament. Load it in Filament before you resume.",
+                            "Resume anyway", powerui::ActionKind::Primary, std::move(resume));
   }
 
   // True from the moment a load or unload is sent until Moonraker answers that it ended or failed.
